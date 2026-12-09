@@ -1,0 +1,697 @@
+{
+  "schema": 1,
+  "utc": "2026-12-09T17:05:27Z",
+  "platform": "Linux-6.17.13-1-pve-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "logical_cpus": 2,
+  "arguments": {
+    "php": "php",
+    "connections": 500,
+    "seconds": 5,
+    "idle_seconds": 10.0,
+    "max_requests_per_peer": 1000,
+    "fanout_rounds": 10,
+    "probe_ms": 0,
+    "soak_cycles": 3,
+    "soak_seconds": 75.0,
+    "soak_interval": 5,
+    "output": "benchmarks/results/6.3/500-soak.json"
+  },
+  "git_commit": "ef619db6f5041f5423f94b4e14d08ba97d64782b",
+  "git_dirty": false,
+  "idle_empty": {
+    "elapsed_s": 10.010225802659988,
+    "cpu_percent_one_core": 0.0,
+    "rss_before_bytes": 34148352,
+    "rss_after_bytes": 34148352
+  },
+  "soak": {
+    "baseline": {
+      "at": 23773933.017417666,
+      "cpu_s": 0.04,
+      "rss_bytes": 34148352,
+      "open_fds": 5
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "before_connect": {
+          "at": 23773933.01753236,
+          "cpu_s": 0.04,
+          "rss_bytes": 34148352,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 18907816,
+          "php_allocated_bytes": 20971520
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 500
+          },
+          "php_used_bytes": 19169816,
+          "php_allocated_bytes": 20971520
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 500
+          },
+          "php_used_bytes": 19485072,
+          "php_allocated_bytes": 20971520
+        },
+        "connected": {
+          "elapsed_s": 75.06917519494891,
+          "cpu_percent_one_core": 1.451994106994453,
+          "rss_before_bytes": 50401280,
+          "rss_after_bytes": 51580928
+        },
+        "samples": [
+          {
+            "at": 23773933.614631176,
+            "cpu_s": 0.43,
+            "rss_bytes": 51449856,
+            "open_fds": 505
+          },
+          {
+            "at": 23773938.61268742,
+            "cpu_s": 0.48,
+            "rss_bytes": 51449856,
+            "open_fds": 505
+          },
+          {
+            "at": 23773943.610446338,
+            "cpu_s": 0.52,
+            "rss_bytes": 51449856,
+            "open_fds": 505
+          },
+          {
+            "at": 23773948.62789823,
+            "cpu_s": 0.57,
+            "rss_bytes": 51449856,
+            "open_fds": 505
+          },
+          {
+            "at": 23773953.646757398,
+            "cpu_s": 0.63,
+            "rss_bytes": 51449856,
+            "open_fds": 505
+          },
+          {
+            "at": 23773958.651692796,
+            "cpu_s": 0.68,
+            "rss_bytes": 51449856,
+            "open_fds": 505
+          },
+          {
+            "at": 23773963.641152248,
+            "cpu_s": 0.91,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773968.63174163,
+            "cpu_s": 0.95,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773973.616524793,
+            "cpu_s": 1.0,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773978.625564795,
+            "cpu_s": 1.04,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773983.628954977,
+            "cpu_s": 1.09,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773988.643114384,
+            "cpu_s": 1.13,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773993.664134867,
+            "cpu_s": 1.37,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23773998.649982356,
+            "cpu_s": 1.4,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          },
+          {
+            "at": 23774003.639281236,
+            "cpu_s": 1.44,
+            "rss_bytes": 51580928,
+            "open_fds": 505
+          }
+        ],
+        "active_after": {
+          "at": 23774008.595607866,
+          "cpu_s": 1.48,
+          "rss_bytes": 51580928,
+          "open_fds": 505
+        },
+        "requests": {
+          "samples": 8000,
+          "p50": 38.442425429821014,
+          "p95": 57.049963623285294,
+          "p99": 62.20173090696335,
+          "max": 63.883163034915924
+        },
+        "fanout_ms": {
+          "samples": 15,
+          "p50": 20.191829651594162,
+          "p95": 43.07142272591591,
+          "p99": 43.07142272591591,
+          "max": 43.07142272591591
+        },
+        "notifications": 7500,
+        "heartbeat_pings": {
+          "min": 2,
+          "max": 2,
+          "total": 1000
+        },
+        "recovery": {
+          "elapsed_s": 10.00997967645526,
+          "cpu_percent_one_core": 0.1998006054601944,
+          "rss_before_bytes": 51580928,
+          "rss_after_bytes": 51580928
+        },
+        "after_recovery": {
+          "at": 23774018.623259064,
+          "cpu_s": 1.5,
+          "rss_bytes": 51580928,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 2,
+        "before_connect": {
+          "at": 23774018.623672277,
+          "cpu_s": 1.5,
+          "rss_bytes": 51580928,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 19285208,
+          "php_allocated_bytes": 20971520
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 500
+          },
+          "php_used_bytes": 19513744,
+          "php_allocated_bytes": 20971520
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 500
+          },
+          "php_used_bytes": 19534224,
+          "php_allocated_bytes": 20971520
+        },
+        "connected": {
+          "elapsed_s": 75.05138068646193,
+          "cpu_percent_one_core": 1.4923109871608664,
+          "rss_before_bytes": 51843072,
+          "rss_after_bytes": 51843072
+        },
+        "samples": [
+          {
+            "at": 23774019.103176903,
+            "cpu_s": 1.85,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774024.09856517,
+            "cpu_s": 1.91,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774029.091267284,
+            "cpu_s": 1.95,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774034.123964872,
+            "cpu_s": 2.01,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774039.150830463,
+            "cpu_s": 2.08,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774044.094364762,
+            "cpu_s": 2.12,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774049.130891796,
+            "cpu_s": 2.32,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774054.097756315,
+            "cpu_s": 2.37,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774059.119574767,
+            "cpu_s": 2.41,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774064.124621205,
+            "cpu_s": 2.47,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774069.134041425,
+            "cpu_s": 2.53,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774074.153781246,
+            "cpu_s": 2.58,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774079.14837974,
+            "cpu_s": 2.79,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774084.132178735,
+            "cpu_s": 2.84,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774089.130307958,
+            "cpu_s": 2.89,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          }
+        ],
+        "active_after": {
+          "at": 23774094.07767848,
+          "cpu_s": 2.94,
+          "rss_bytes": 51843072,
+          "open_fds": 505
+        },
+        "requests": {
+          "samples": 8000,
+          "p50": 33.67045521736145,
+          "p95": 51.687318831682205,
+          "p99": 57.144057005643845,
+          "max": 76.30305364727974
+        },
+        "fanout_ms": {
+          "samples": 15,
+          "p50": 13.925377279520035,
+          "p95": 41.237976402044296,
+          "p99": 41.237976402044296,
+          "max": 41.237976402044296
+        },
+        "notifications": 7500,
+        "heartbeat_pings": {
+          "min": 2,
+          "max": 2,
+          "total": 1000
+        },
+        "recovery": {
+          "elapsed_s": 10.010366156697273,
+          "cpu_percent_one_core": 0.09989644577895777,
+          "rss_before_bytes": 51843072,
+          "rss_after_bytes": 51843072
+        },
+        "after_recovery": {
+          "at": 23774104.100158636,
+          "cpu_s": 2.95,
+          "rss_bytes": 51843072,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 3,
+        "before_connect": {
+          "at": 23774104.100515656,
+          "cpu_s": 2.95,
+          "rss_bytes": 51843072,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 19305688,
+          "php_allocated_bytes": 20971520
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 500
+          },
+          "php_used_bytes": 19534224,
+          "php_allocated_bytes": 20971520
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 500,
+            "associated_connections": 500,
+            "users": 500,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 500,
+            "upgraded_connections": 500,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 500
+          },
+          "php_used_bytes": 19534224,
+          "php_allocated_bytes": 20971520
+        },
+        "connected": {
+          "elapsed_s": 75.05787367001176,
+          "cpu_percent_one_core": 1.4788588401532132,
+          "rss_before_bytes": 51843072,
+          "rss_after_bytes": 51974144
+        },
+        "samples": [
+          {
+            "at": 23774104.549532782,
+            "cpu_s": 3.31,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774109.533105437,
+            "cpu_s": 3.35,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774114.55322534,
+            "cpu_s": 3.41,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774119.536965545,
+            "cpu_s": 3.45,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774124.56556624,
+            "cpu_s": 3.51,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774129.553683605,
+            "cpu_s": 3.55,
+            "rss_bytes": 51843072,
+            "open_fds": 505
+          },
+          {
+            "at": 23774134.64151333,
+            "cpu_s": 3.78,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774139.606714305,
+            "cpu_s": 3.84,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774144.589376695,
+            "cpu_s": 3.9,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774149.566008262,
+            "cpu_s": 3.94,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774154.563448153,
+            "cpu_s": 3.99,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774159.58305065,
+            "cpu_s": 4.04,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774164.61937974,
+            "cpu_s": 4.24,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774169.639963333,
+            "cpu_s": 4.3,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          },
+          {
+            "at": 23774174.57905006,
+            "cpu_s": 4.34,
+            "rss_bytes": 51974144,
+            "open_fds": 505
+          }
+        ],
+        "active_after": {
+          "at": 23774179.529519405,
+          "cpu_s": 4.39,
+          "rss_bytes": 51974144,
+          "open_fds": 505
+        },
+        "requests": {
+          "samples": 8000,
+          "p50": 34.59981083869934,
+          "p95": 61.68125569820404,
+          "p99": 73.45687970519066,
+          "max": 77.39893719553947
+        },
+        "fanout_ms": {
+          "samples": 15,
+          "p50": 14.06807079911232,
+          "p95": 42.54080727696419,
+          "p99": 42.54080727696419,
+          "max": 42.54080727696419
+        },
+        "notifications": 7500,
+        "heartbeat_pings": {
+          "min": 2,
+          "max": 2,
+          "total": 1000
+        },
+        "recovery": {
+          "elapsed_s": 10.007681507617235,
+          "cpu_percent_one_core": 0.09992324388409442,
+          "rss_before_bytes": 51974144,
+          "rss_after_bytes": 51974144
+        },
+        "after_recovery": {
+          "at": 23774189.54767883,
+          "cpu_s": 4.41,
+          "rss_bytes": 51974144,
+          "open_fds": 5
+        }
+      }
+    ]
+  },
+  "server": {
+    "php": "8.6.0",
+    "php_binary": "/opt/plesk/php/8.6/bin/php",
+    "loop": "React\\EventLoop\\StreamSelectLoop",
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "packages": {
+      "cboden/ratchet": "v0.4.4",
+      "ratchet/rfc6455": "v0.3.1",
+      "react/event-loop": "v1.6.0",
+      "react/socket": "v1.17.0",
+      "osumionline/framework": "9.12.1"
+    },
+    "settings": {
+      "host": "localhost",
+      "bind_address": "127.0.0.1",
+      "port": 0,
+      "path": "/benchmark",
+      "debug": true,
+      "handle_signals": true,
+      "allowed_origins": [
+        "https://benchmark.example.test"
+      ],
+      "allow_missing_origin": false,
+      "max_tcp_connections": 508,
+      "max_connections": 508,
+      "max_unauthenticated_connections": 32,
+      "handshake_timeout": 10,
+      "authentication_timeout": 30,
+      "heartbeat_interval": 30,
+      "heartbeat_timeout": 60,
+      "max_message_bytes": 65536,
+      "max_messages_per_second": 0,
+      "max_frames_per_second": 0,
+      "max_frames_per_message": 128,
+      "max_json_depth": 64
+    },
+    "probe_ms": 0,
+    "loop_lag_ms": {
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "plugin_errors": 0,
+    "diagnostics_after_stop": {
+      "running": false,
+      "stopping": false,
+      "connections": 0,
+      "associated_connections": 0,
+      "users": 0,
+      "actions": 4,
+      "timers": 0,
+      "tcp_connections": 0,
+      "upgraded_connections": 0,
+      "awaiting_first_validation": 0,
+      "channels": 0,
+      "channel_memberships": 0
+    },
+    "php_peak_allocated_bytes": 23068672
+  }
+}
