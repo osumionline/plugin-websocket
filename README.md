@@ -79,6 +79,8 @@ ws.addEventListener('message', event => console.log(JSON.parse(event.data)));
 | [Eventos externos](docs/external-events.md) | Consumidores opcionales y persistencia de aplicación |
 | [Ejemplo integrado](docs/integration-example.md) | Revocación externa, reconexión y recuperación |
 | [Logging](docs/logging.md) | Logger y diagnóstico seguro |
+| [Migración desde 1.0.1](docs/migration.md) | Cambios incompatibles, actualización y rollback |
+| [Despliegue](docs/deployment.md) | systemd, Nginx, Plesk y operación |
 | [Compatibilidad](docs/compatibility.md) | Matriz probada y deuda de dependencias |
 | [Benchmarks](docs/benchmarks.md) | Metodología, resultados y limitaciones |
 | [Plan de desarrollo](docs/development-plan.md) | Historial de decisiones y validaciones |

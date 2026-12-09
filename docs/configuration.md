@@ -60,7 +60,7 @@ Usar tipos JSON nativos. Los límites de admisión y entrada requieren enteros n
 }
 ```
 
-Sustituir el dominio ficticio por el real. El proxy debe reenviar upgrade y conexión WebSocket, conservar `Origin` y presentar un `Host` que coincida con el routing configurado. No exponer el puerto interno a Internet sin una necesidad explícita. Terminar TLS en el proxy y usar WSS en producción. La configuración de Nginx y systemd se documentará en la guía de despliegue/migración; este ejemplo no instala servicios.
+Sustituir el dominio ficticio por el real. El proxy debe reenviar upgrade y conexión WebSocket, conservar `Origin` y presentar un `Host` que coincida con el routing configurado. No exponer el puerto interno a Internet sin una necesidad explícita. Terminar TLS en el proxy y usar WSS en producción. Consultar [deployment.md](deployment.md) para Nginx y systemd y [migration.md](migration.md) para actualizar desde 1.0.1; este ejemplo no instala servicios.
 
 ## Admisión
 
