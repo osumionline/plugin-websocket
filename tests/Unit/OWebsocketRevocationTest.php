@@ -46,6 +46,7 @@ final class OWebsocketRevocationTest extends WebsocketTestCase {
      * @return void
      */
     public function testRevokeSingleConnectionPreservesSibling(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'shared' ? ['id' => 7] : null);
         $first = $this->session(1, 7, 'shared');
         $second = $this->session(2, 7, 'shared');
         $events = [];
@@ -85,6 +86,7 @@ final class OWebsocketRevocationTest extends WebsocketTestCase {
      * @return void
      */
     public function testSessionRevocationIsExactAndUserScoped(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'Secret-token' ? ['id' => 7] : null);
         $first = $this->session(1, 7, 'secret-token');
         $same = $this->session(2, '7', 'secret-token');
         $different = $this->session(3, 7, 'Secret-token');
@@ -138,6 +140,7 @@ final class OWebsocketRevocationTest extends WebsocketTestCase {
      * @return void
      */
     public function testSessionBatchIsCommittedBeforeHooksAndClose(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'other' ? ['id' => 7] : null);
         $first = $this->session(1, 7, 'token');
         $second = $this->session(2, 7, 'token');
         $remaining = $this->session(3, 7, 'other');

@@ -82,6 +82,7 @@ final class OWebsocketSessionTest extends WebsocketTestCase {
      * @return void
      */
     public function testDisconnectDoesNotChangeOtherSession(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-b' ? ['id' => 7] : null);
         $first = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-a');
         $second = $this->connect(2);
@@ -136,11 +137,11 @@ final class OWebsocketSessionTest extends WebsocketTestCase {
     }
 
     /**
-     * The interim broadcast eligibility check no longer shares a user's token.
-     * Actual token revalidation for outbound delivery is deferred to hito 3.4.
+     * Authenticated broadcast validates each connection, not a shared user token.
      * @return void
      */
     public function testBroadcastEligibilityUsesEachSocketToken(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-a' ? ['id' => 7] : null);
         $first = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-a');
         $second = $this->connect(2);

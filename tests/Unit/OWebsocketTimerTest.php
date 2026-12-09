@@ -202,6 +202,7 @@ final class OWebsocketTimerTest extends WebsocketTestCase {
      * @return void
      */
     public function testTimerRunsWithoutConnectionContext(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-token' ? ['id' => 7] : null);
         $connection = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');
         $observations = [];

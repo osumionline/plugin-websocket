@@ -12,20 +12,6 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('legacy')]
 final class OWebsocketLegacyTest extends WebsocketTestCase {
     /**
-     * Characterize WS-04: broadcast checks association, not token validity.
-     *
-     * @return void
-     */
-    public function testAuthenticatedBroadcastIgnoresRevocation(): void {
-        $connection = $this->connect(1);
-        OWebsocket::setValidateMethod(static fn (string $token): ?array => null);
-        OWebsocket::setUserData(7, 'revoked-fixture');
-        self::assertFalse(OWebsocket::isAuthenticated());
-        OWebsocket::broadcastAuthenticated('{}');
-        self::assertSame(['{}'], $connection->messages);
-    }
-
-    /**
      * Characterize WS-06: empty JSON arrays are accepted as objects.
      *
      * @return void

@@ -10,6 +10,7 @@ use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\SessionProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\RevocationProbeComponent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\OutboundProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Ofw\CounterComponent;
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -33,6 +34,7 @@ try {
     OWebsocketAction::register('timer-probe', TimerProbeComponent::class, true);
     OWebsocketAction::register('session-probe', SessionProbeComponent::class, true);
     OWebsocketAction::register('revocation-probe', RevocationProbeComponent::class, true);
+    OWebsocketAction::register('outbound-probe', OutboundProbeComponent::class, true);
     OWebsocketAction::register('lifecycle-probe', LifecycleProbeComponent::class, true);
     foreach (OWebsocketLifecycleEvent::cases() as $event) {
         OWebsocket::on($event, LifecycleProbeComponent::observe(...));
@@ -41,7 +43,7 @@ try {
         TimerProbeComponent::$startup_runs++;
     });
     OWebsocket::setValidateMethod(static fn (string $token): ?array => match ($token) {
-        'fixture-a' => ['id' => 7, 'session' => 'first'],
+        'fixture-a' => OutboundProbeComponent::$expired ? null : ['id' => 7, 'session' => 'first'],
         'fixture-a2' => ['id' => 7, 'session' => 'second'],
         'fixture-b' => ['id' => 8],
         'fixture-throws' => throw new RuntimeException('fixture-validator-private-error'),

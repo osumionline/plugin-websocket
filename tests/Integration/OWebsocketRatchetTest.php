@@ -216,6 +216,32 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * A timer sends protected events only to currently authorized recipients;
+     * a final public marker proves the expired and anonymous sockets get none.
+     * @return void
+     */
+    public function testOutboundPushSkipsExpiredAndAnonymousRealConnections(): void {
+        $expired = $this->client();
+        $valid = $this->client();
+        $admin = $this->client();
+        $anonymous = $this->client();
+        self::assertSame(['status' => 'ok'], $expired->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $valid->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['status' => 'ok'], $admin->request('login', ['token' => 'fixture-b']));
+        self::assertSame(['status' => 'ok'], $admin->request('outbound-probe'));
+        self::assertSame(['event' => 'directed'], $valid->receiveJson());
+        self::assertSame(['event' => 'protected'], $valid->receiveJson());
+        self::assertSame(['event' => 'public'], $valid->receiveJson());
+        self::assertSame(['event' => 'protected'], $admin->receiveJson());
+        self::assertSame(['event' => 'public'], $admin->receiveJson());
+        self::assertSame(['event' => 'public'], $expired->receiveJson());
+        self::assertSame(['event' => 'public'], $anonymous->receiveJson());
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'], $expired->request('private-counter'));
+        self::assertSame(['status' => 'ok', 'calls' => 1, 'number' => 3, 'userId' => 7],
+            $valid->request('private-counter', ['number' => 3]));
+    }
+
+    /**
      * Returning from production start() cancels application-owned timers.
      * The fixture stops ReactPHP directly to exercise the fallback cleanup path.
      * @return void

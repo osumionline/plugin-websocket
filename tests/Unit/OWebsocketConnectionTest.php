@@ -78,6 +78,11 @@ final class OWebsocketConnectionTest extends WebsocketTestCase {
      * @return void
      */
     public function testSendToMultipleConnections(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => match ($token) {
+            'fixture-token' => ['id' => 7],
+            'other-token' => ['id' => 8],
+            default => null,
+        });
         $first = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');
         $second = $this->connect(2);
@@ -97,6 +102,7 @@ final class OWebsocketConnectionTest extends WebsocketTestCase {
      * @return void
      */
     public function testRepeatedAssociation(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-token' ? ['id' => 7] : null);
         $connection = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');
         OWebsocket::setUserData(7, 'fixture-token');
@@ -123,6 +129,7 @@ final class OWebsocketConnectionTest extends WebsocketTestCase {
      * @return void
      */
     public function testRemoveConnection(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-token' ? ['id' => 7] : null);
         $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');
         $second = $this->connect(2);
@@ -180,6 +187,11 @@ final class OWebsocketConnectionTest extends WebsocketTestCase {
      * @return void
      */
     public function testChangeUser(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => match ($token) {
+            'first-token' => ['id' => 7],
+            'second-token' => ['id' => 8],
+            default => null,
+        });
         $connection = $this->connect(1);
         OWebsocket::setUserData(7, 'first-token');
         OWebsocket::setUserData(8, 'second-token');

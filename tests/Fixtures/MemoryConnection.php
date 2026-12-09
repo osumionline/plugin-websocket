@@ -15,6 +15,9 @@ final class MemoryConnection implements ConnectionInterface {
     /** @var (Closure(): void)|null Optional synchronous transport callback. */
     public ?Closure $onClose = null;
 
+    /** @var (Closure(): void)|null Optional callback before capturing a send. */
+    public ?Closure $onSend = null;
+
     /**
      * Create a connection with a stable resource identifier.
      *
@@ -29,6 +32,9 @@ final class MemoryConnection implements ConnectionInterface {
      * @return ConnectionInterface This connection.
      */
     public function send($data): ConnectionInterface {
+        if ($this->onSend !== null) {
+            ($this->onSend)();
+        }
         $this->messages[] = (string) $data;
         return $this;
     }

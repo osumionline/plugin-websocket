@@ -150,6 +150,7 @@ final class OWebsocketHandlerTest extends WebsocketTestCase {
      * @return void
      */
     public function testDuplicateOpenPreservesAssociation(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-token' ? ['id' => 7] : null);
         $handler = new OWebsocketHandler();
         $connection = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');
@@ -240,6 +241,7 @@ final class OWebsocketHandlerTest extends WebsocketTestCase {
      * @return void
      */
     public function testNumericIdentifierAliasesDoNotDuplicateConnections(): void {
+        OWebsocket::setValidateMethod(static fn (string $token): ?array => $token === 'fixture-token' ? ['id' => 7] : null);
         $handler = new OWebsocketHandler();
         $first = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');

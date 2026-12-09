@@ -942,23 +942,35 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Validate the current connection exactly once and refresh its local claims.
-	 * Never adopt another identity from the validator during protected dispatch.
-	 * @return bool Whether the original connection is still authorized.
+	 * Check exact socket and association revision without changing the caller context.
+	 * @param ConnectionInterface $socket Target socket.
+	 * @param int $revision Expected association revision.
+	 * @return bool Whether the snapshot still matches the live registration.
 	 */
-	private static function validateCurrentConnection(): bool {
-		$id = self::$current_connection_id;
-		$socket = $id === null ? null : (self::$connection_objects[$id] ?? null);
-		if ($socket === null || self::$stopping) {
+	private static function hasConnectionRevision(ConnectionInterface $socket, int $revision): bool {
+		return self::isRegisteredConnection($socket)
+			&& self::$connections[$socket->resourceId]['revision'] === $revision;
+	}
+
+	/**
+	 * Validate a snapshot of a recipient and refresh its connection-local claims.
+	 * Never adopt another identity or change the implicit connection context.
+	 * @param ConnectionInterface $socket Exact registered socket.
+	 * @param int $revision Association revision captured before validation.
+	 * @return bool Whether that same association passes fresh validation.
+	 */
+	private static function validateConnection(ConnectionInterface $socket, int $revision): bool {
+		if (self::$stopping || !self::hasConnectionRevision($socket, $revision)) {
 			return false;
 		}
+		$id = $socket->resourceId;
 		$entry = self::$connections[$id];
 		if ($entry['user_id'] === null || $entry['token'] === null) {
 			return false;
 		}
 		$validated = self::validateToken($entry['token']);
-		if ($validated === null || !self::hasCurrentRevision($socket, $entry['revision'])
-			|| self::$stopping || (string) $validated['id'] !== (string) $entry['user_id']) {
+		if ($validated === null || self::$stopping || !self::hasConnectionRevision($socket, $revision)
+			|| (string) $validated['id'] !== (string) $entry['user_id']) {
 			return false;
 		}
 		unset($validated['id'], $validated['token']);
@@ -969,108 +981,140 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Send a JSON message to current connection
-	 *
-	 * @param string $json JSON string to be sent
-	 *
+	 * Validate the current connection exactly once and keep its context intact.
+	 * @return bool Whether the original connection is still authorized.
+	 */
+	private static function validateCurrentConnection(): bool {
+		$id = self::$current_connection_id;
+		$socket = $id === null ? null : (self::$connection_objects[$id] ?? null);
+		if ($socket === null) {
+			return false;
+		}
+		$revision = self::$connections[$id]['revision'];
+		return self::validateConnection($socket, $revision) && self::hasCurrentRevision($socket, $revision);
+	}
+
+	/**
+	 * Queue valid JSON for an exact live socket. A failing transport is removed
+	 * and closed without interrupting delivery to the other recipients.
+	 * @param ConnectionInterface $socket Exact target socket.
+	 * @param string $json Previously validated JSON.
+	 * @return bool Whether the transport send call completed without throwing.
+	 */
+	private static function deliver(ConnectionInterface $socket, string $json): bool {
+		if (self::$stopping || !self::isRegisteredConnection($socket)) {
+			return false;
+		}
+		try {
+			self::withoutConnectionContext(static function () use ($socket, $json): void {
+				$socket->send($json);
+			});
+			return true;
+		} catch (Throwable $e) {
+			try {
+				error_log('[OWebsocket] Transport send failed.');
+			} catch (Throwable $logging_error) {
+				// A logging failure must not interrupt connection cleanup.
+			}
+			self::closeConnectionObject($socket);
+			return false;
+		}
+	}
+
+	/**
+	 * Send public JSON or a protocol/application response to the current socket.
+	 * This method intentionally does not authenticate: login and errors need it.
+	 * Use sendAuthenticated() for protected application messages outside dispatch.
+	 * @param string $json JSON string to send.
 	 * @return void
 	 */
 	public static function send(string $json): void {
-		$current_connection_id = self::getCurrentConnectionId();
-
-		if (is_null($current_connection_id)) {
-			return;
+		$id = self::$current_connection_id;
+		$socket = $id === null ? null : (self::$connection_objects[$id] ?? null);
+		if ($socket !== null && self::isValidJson($json)) {
+			self::deliver($socket, $json);
 		}
-
-		if (!self::isValidJson($json)) {
-			self::debug(sprintf('Invalid JSON response for connection %s.', strval($current_connection_id)));
-			return;
-		}
-
-		if (!array_key_exists($current_connection_id, self::$connection_objects)) {
-			return;
-		}
-
-		self::$connection_objects[$current_connection_id]->send($json);
-		self::debug(sprintf('Message sent to connection %s.', strval($current_connection_id)));
 	}
 
 	/**
-	 * Send a JSON message to all connections of a user
-	 *
-	 * @param int|string $id User identifier
-	 *
-	 * @param string $json JSON string to be sent
-	 *
+	 * Send JSON to the current connection only after fresh credential validation.
+	 * @param string $json JSON string to send.
+	 * @return bool Whether the current socket was authorized and accepted the send call.
+	 */
+	public static function sendAuthenticated(string $json): bool {
+		$id = self::$current_connection_id;
+		$socket = $id === null ? null : (self::$connection_objects[$id] ?? null);
+		if ($socket === null || !self::isValidJson($json)) {
+			return false;
+		}
+		$revision = self::$connections[$id]['revision'];
+		return self::validateConnection($socket, $revision) && self::hasCurrentRevision($socket, $revision)
+			&& self::deliver($socket, $json);
+	}
+
+	/**
+	 * Send protected JSON to the user's independently validated connections.
+	 * Invalid credentials are skipped without closing the transport.
+	 * @param int|string $id User identifier.
+	 * @param string $json JSON string to send.
 	 * @return void
 	 */
 	public static function sendToUser(int|string $id, string $json): void {
-		if (!self::isValidJson($json)) {
-			self::debug(sprintf('Invalid JSON response for user %s.', strval($id)));
+		if (self::$stopping || !self::isValidJson($json) || !isset(self::$users[$id])) {
 			return;
 		}
-
-		if (!array_key_exists($id, self::$users)) {
-			return;
-		}
-
-		foreach (self::$users[$id]['connections'] as $connection_id) {
-			if (array_key_exists($connection_id, self::$connection_objects)) {
-				self::$connection_objects[$connection_id]->send($json);
-			}
-		}
-
-		self::debug(sprintf('Message sent to all connections of user %s.', strval($id)));
+		self::deliverAuthenticated(self::collectUserConnections(self::$users[$id]['id']), $json);
 	}
 
 	/**
-	 * Send a JSON message to all active connections
-	 *
-	 * @param string $json JSON string to be sent
-	 *
+	 * Send public JSON to all active connections, including anonymous peers.
+	 * @param string $json JSON string to send.
 	 * @return void
 	 */
 	public static function broadcast(string $json): void {
-		if (!self::isValidJson($json)) {
-			self::debug('Invalid JSON broadcast message.');
+		if (self::$stopping || !self::isValidJson($json)) {
 			return;
 		}
-
-		foreach (self::$connection_objects as $connection) {
-			$connection->send($json);
+		foreach (array_values(self::$connection_objects) as $socket) {
+			self::deliver($socket, $json);
 		}
-
-		self::debug(sprintf('Broadcast sent to %d active connections.', count(self::$connection_objects)));
 	}
 
 	/**
-	 * Send a JSON message to all authenticated users
-	 *
-	 * @param string $json JSON string to be sent
-	 *
+	 * Send protected JSON only to connections passing fresh credential validation.
+	 * @param string $json JSON string to send.
 	 * @return void
 	 */
 	public static function broadcastAuthenticated(string $json): void {
-		if (!self::isValidJson($json)) {
-			self::debug('Invalid authenticated broadcast message.');
+		if (self::$stopping || !self::isValidJson($json)) {
 			return;
 		}
+		self::deliverAuthenticated(array_values(self::$connection_objects), $json);
+	}
 
-		$sent = 0;
-
-		// This legacy eligibility check is connection-local now. Credential
-		// revalidation for protected outbound delivery is implemented in hito 3.4.
-		foreach (self::$connections as $connection_id => $connection) {
-			if ($connection['user_id'] === null || $connection['token'] === null || $connection['token'] === '') {
-				continue;
-			}
-			if (isset(self::$connection_objects[$connection_id])) {
-				self::$connection_objects[$connection_id]->send($json);
-				$sent++;
+	/**
+	 * Snapshot recipient revisions before invoking any application callback.
+	 * A removed, replaced or reassociated recipient is skipped even if its ID
+	 * is reused. Every remaining recipient is independently validated once.
+	 * @param list<ConnectionInterface> $sockets Candidate sockets.
+	 * @param string $json Previously validated JSON.
+	 * @return void
+	 */
+	private static function deliverAuthenticated(array $sockets, string $json): void {
+		$recipients = [];
+		foreach ($sockets as $socket) {
+			if (self::isRegisteredConnection($socket)) {
+				$entry = self::$connections[$socket->resourceId];
+				if ($entry['user_id'] !== null && $entry['token'] !== null && trim($entry['token']) !== '') {
+					$recipients[] = [$socket, $entry['revision']];
+				}
 			}
 		}
-
-		self::debug(sprintf('Broadcast sent to %d authenticated connections.', $sent));
+		foreach ($recipients as [$socket, $revision]) {
+			if (self::validateConnection($socket, $revision)) {
+				self::deliver($socket, $json);
+			}
+		}
 	}
 
 	/**
@@ -1172,36 +1216,44 @@ final class OWebsocket {
 
 		self::debug(sprintf('Executing action "%s".', $action));
 
+		$sender_id = self::$current_connection_id;
+		$sender = $sender_id === null ? null : (self::$connection_objects[$sender_id] ?? null);
+		if ($sender === null || self::$stopping) {
+			return;
+		}
+		$revision = null;
+		$validator = self::$validate_method;
 		if ($action_definition['protected']) {
-			$sender_id = self::$current_connection_id;
-			$sender = $sender_id === null ? null : (self::$connection_objects[$sender_id] ?? null);
 			if (!self::validateCurrentConnection()) {
 				// Never send the error to a replacement socket or a different context.
-				if ($sender !== null && self::$current_connection_id === $sender_id
-					&& self::isRegisteredConnection($sender)) {
+				if (self::$current_connection_id === $sender_id && self::isRegisteredConnection($sender)) {
 					self::send(self::getErrorJson(OWebsocketError::Unauthorized));
 				}
 				return;
 			}
+			$revision = self::$connections[$sender_id]['revision'];
 		}
 
 		try {
 			$request = self::createRequest($data);
 			$response = self::executeComponent($action_definition['component_class'], $request);
-		}
-		catch (Throwable $e) {
-			self::debug(sprintf('Server error while executing action "%s": %s', $action, $e->getMessage()));
-			self::send(self::getErrorJson(OWebsocketError::ServerError));
-			return;
-		}
-
-		if (!self::isValidJson($response)) {
-			self::debug(sprintf('Invalid JSON response returned by action "%s".', $action));
-			self::send(self::getErrorJson(OWebsocketError::InvalidResponse));
-			return;
+			if (!self::isValidJson($response)) {
+				$response = self::getErrorJson(OWebsocketError::InvalidResponse);
+			}
+		} catch (Throwable $e) {
+			self::debug('Server error while executing WebSocket action.');
+			$response = self::getErrorJson(OWebsocketError::ServerError);
 		}
 
-		self::send($response);
+		// A synchronous action may close, replace or reassociate its own socket.
+		// Do not send a protected reply under a different authorization snapshot.
+		// No second validator call is needed for an unchanged synchronous action.
+		if (self::$current_connection_id !== $sender_id || !self::isRegisteredConnection($sender)
+			|| ($revision !== null && (!self::hasCurrentRevision($sender, $revision)
+				|| self::$validate_method !== $validator))) {
+			return;
+		}
+		self::deliver($sender, $response);
 	}
 
 	/**
