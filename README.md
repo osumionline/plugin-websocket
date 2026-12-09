@@ -83,6 +83,8 @@ ws.addEventListener('message', event => console.log(JSON.parse(event.data)));
 | [Despliegue](docs/deployment.md) | systemd, Nginx, Plesk y operación |
 | [Compatibilidad](docs/compatibility.md) | Matriz probada y deuda de dependencias |
 | [Benchmarks](docs/benchmarks.md) | Metodología, resultados y limitaciones |
+| [Changelog](CHANGELOG.md) | Cambios respecto a 1.0.1 y limitaciones conocidas |
+| [Preparación de publicación](docs/release-checklist.md) | Evaluación de versión y comprobaciones pendientes |
 | [Plan de desarrollo](docs/development-plan.md) | Historial de decisiones y validaciones |
 
 ## Alcance
