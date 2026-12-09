@@ -732,57 +732,140 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Clear user data and close user connections
+	 * Revoke one currently registered socket, including an anonymous connection.
+	 * The identifier is process-local and may be reused after a socket closes.
 	 *
-	 * If id is null, current connection user will be cleared.
+	 * @param int|string $connection_id Live connection identifier.
+	 * @return bool Whether a connection was removed and closure requested.
+	 */
+	public static function revokeConnection(int|string $connection_id): bool {
+		$connection = self::$connection_objects[$connection_id] ?? null;
+		return $connection !== null && self::revokeConnections([$connection], 'connection_revoked') === 1;
+	}
+
+	/**
+	 * Revoke all current connections of a user using the exact same credential.
+	 * This is a local eviction, not persistent token invalidation. The application
+	 * must invalidate the credential in its authoritative store before eviction
+	 * if future authentication with that credential must be prevented.
 	 *
-	 * @param int|string|null $id User identifier or null for current user
+	 * @param int|string $id Associated user identifier.
+	 * @param string $token Exact nonblank credential, never included in notifications.
+	 * @return int Number of registered connections removed.
+	 */
+	public static function revokeSession(int|string $id, string $token): int {
+		if (trim($token) === '' || !isset(self::$users[$id])) {
+			return 0;
+		}
+		$user_id = self::$users[$id]['id'];
+		return self::revokeConnections(
+			self::collectUserConnections($user_id, $token), 'session_revoked',
+			OWebsocketLifecycleEvent::SessionRevoked, $user_id
+		);
+	}
+
+	/**
+	 * Revoke every currently associated connection of a user.
+	 * This does not invalidate external credentials or prevent future logins.
 	 *
+	 * @param int|string $id User identifier.
+	 * @return int Number of registered connections removed.
+	 */
+	public static function revokeUser(int|string $id): int {
+		return self::revokeUserConnections($id, 'user_revoked');
+	}
+
+	/**
+	 * Clear user data and close all user connections (legacy facade).
+	 * A null identifier selects the user associated with the current connection.
+	 * Existing callers retain the user_clear lifecycle reason.
+	 *
+	 * @param int|string|null $id Explicit user identifier or null for current user.
 	 * @return void
 	 */
 	public static function clearUserData(int|string|null $id = null): void {
-		if (is_null($id)) {
-			$current_user_data = self::getUserData();
-
-			if (is_null($current_user_data) || !array_key_exists('id', $current_user_data)) {
-				return;
-			}
-
-			$id = $current_user_data['id'];
+		$id ??= self::getUserData()['id'] ?? null;
+		if ($id !== null) {
+			self::revokeUserConnections($id, 'user_clear');
 		}
+	}
 
-		if (!array_key_exists($id, self::$users)) {
-			return;
+	/**
+	 * Revoke the current set of a user's sockets with the supplied reason.
+	 *
+	 * @param int|string $id User identifier.
+	 * @param string $reason Stable lifecycle reason.
+	 * @return int Number of connections removed.
+	 */
+	private static function revokeUserConnections(int|string $id, string $reason): int {
+		if (!isset(self::$users[$id])) {
+			return 0;
 		}
+		$user_id = self::$users[$id]['id'];
+		return self::revokeConnections(self::collectUserConnections($user_id), $reason,
+			OWebsocketLifecycleEvent::UserRevoked, $user_id);
+	}
 
-		// Snapshot the sockets, then remove every registration before closing
-		// any transport: close() may synchronously enter the handler again.
+	/**
+	 * Snapshot matching exact socket objects before invoking application code.
+	 * A null credential selects every socket of the specified user.
+	 *
+	 * @param int|string $id Canonical user identifier.
+	 * @param string|null $token Optional exact credential filter.
+	 * @return list<ConnectionInterface> Matching live sockets.
+	 */
+	private static function collectUserConnections(int|string $id, ?string $token = null): array {
 		$connections = [];
-		foreach (self::$users[$id]['connections'] as $connection_id) {
+		foreach (self::$users[$id]['connections'] ?? [] as $connection_id) {
+			$entry = self::$connections[$connection_id] ?? null;
 			$connection = self::$connection_objects[$connection_id] ?? null;
-			if ($connection !== null) {
+			if ($connection !== null && $entry !== null && $entry['user_id'] === $id
+				&& ($token === null || $entry['token'] === $token)) {
 				$connections[] = $connection;
 			}
 		}
-		$user_id = self::$users[$id]['id'];
+		return $connections;
+	}
+
+	/**
+	 * Commit an entire revocation batch before delivering notifications or
+	 * closing transports. Reentrant and stale close callbacks are harmless.
+	 * The count refers to removed registrations, not confirmed TCP closure.
+	 *
+	 * @param list<ConnectionInterface> $connections Snapshot of target sockets.
+	 * @param string $reason Stable lifecycle reason.
+	 * @param OWebsocketLifecycleEvent|null $summary Optional user/session summary event.
+	 * @param int|string|null $user_id User identifier for the summary event.
+	 * @return int Number of registered sockets actually removed.
+	 */
+	private static function revokeConnections(array $connections, string $reason,
+		?OWebsocketLifecycleEvent $summary = null, int|string|null $user_id = null): int {
 		$events = [];
+		$removed = [];
 		foreach ($connections as $connection) {
-			foreach (self::detachConnectionObject($connection, 'user_clear') as $event) {
-				$events[] = $event;
+			$notifications = self::detachConnectionObject($connection, $reason);
+			if ($notifications !== []) {
+				$removed[] = $connection;
+				foreach ($notifications as $notification) {
+					$events[] = $notification;
+				}
 			}
 		}
-		if ($events !== []) {
-			$events[] = new OWebsocketLifecycleNotification(
-				OWebsocketLifecycleEvent::UserRevoked, null, $user_id, 0, 'user_clear'
-			);
+		if ($removed === []) {
+			return 0;
+		}
+		if ($summary !== null && $user_id !== null) {
+			$events[] = new OWebsocketLifecycleNotification($summary, null, $user_id,
+				self::userConnectionCount($user_id), $reason);
 		}
 		try {
 			self::emitLifecycle($events);
 		} finally {
-			foreach ($connections as $connection) {
+			foreach ($removed as $connection) {
 				self::closeDetachedConnection($connection);
 			}
 		}
+		return count($removed);
 	}
 
 	/**

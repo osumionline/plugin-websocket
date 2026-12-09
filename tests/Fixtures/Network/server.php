@@ -9,6 +9,7 @@ use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ConnectionCountComponent
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\SessionProbeComponent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\RevocationProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Ofw\CounterComponent;
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -31,6 +32,7 @@ try {
     OWebsocketAction::register('connection-count', ConnectionCountComponent::class);
     OWebsocketAction::register('timer-probe', TimerProbeComponent::class, true);
     OWebsocketAction::register('session-probe', SessionProbeComponent::class, true);
+    OWebsocketAction::register('revocation-probe', RevocationProbeComponent::class, true);
     OWebsocketAction::register('lifecycle-probe', LifecycleProbeComponent::class, true);
     foreach (OWebsocketLifecycleEvent::cases() as $event) {
         OWebsocket::on($event, LifecycleProbeComponent::observe(...));

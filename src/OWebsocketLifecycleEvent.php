@@ -10,5 +10,6 @@ enum OWebsocketLifecycleEvent: string {
     case UserDisassociated = 'user_disassociated';
     case ConnectionClosed = 'connection_closed';
     case ConnectionError = 'connection_error';
+    case SessionRevoked = 'session_revoked';
     case UserRevoked = 'user_revoked';
 }

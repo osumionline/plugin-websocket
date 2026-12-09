@@ -112,6 +112,39 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Proactive eviction closes only the targeted session, then the remaining
+     * user sockets, without disconnecting the independent administrator.
+     * @return void
+     */
+    public function testRevocationClosesOnlyTargetedRealSessions(): void {
+        $first = $this->client();
+        $sameSession = $this->client();
+        $otherSession = $this->client();
+        $admin = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $sameSession->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $otherSession->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['status' => 'ok'], $admin->request('login', ['token' => 'fixture-b']));
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'],
+            $otherSession->request('revocation-probe', ['scope' => 'session']));
+        self::assertSame(['revoked' => 2], $admin->request('revocation-probe', ['scope' => 'session']));
+        self::assertSame(1000, $first->receiveCloseCode());
+        self::assertSame(1000, $sameSession->receiveCloseCode());
+        self::assertSame(['revoked' => 0], $admin->request('revocation-probe', ['scope' => 'session']));
+        self::assertSame(['id' => 7, 'session' => 'second'], $otherSession->request('session-probe'));
+        self::assertSame(['connections' => 2], $admin->request('connection-count'));
+        self::assertSame(['revoked' => 1], $admin->request('revocation-probe', ['scope' => 'user']));
+        self::assertSame(1000, $otherSession->receiveCloseCode());
+        self::assertSame(['connections' => 1], $admin->request('connection-count'));
+        $events = $admin->request('lifecycle-probe')['events'];
+        $summaries = array_values(array_filter($events, static fn (array $event): bool =>
+            in_array($event['event'], ['session_revoked', 'user_revoked'], true)));
+        self::assertSame(['session_revoked', 'user_revoked'], array_column($summaries, 'event'));
+        self::assertSame([7, 7], array_column($summaries, 'userId'));
+        self::assertSame([1, 0], array_column($summaries, 'count'));
+    }
+
+    /**
      * Ratchet responds to a protocol ping without dispatching a JSON action.
      * @return void
      */
