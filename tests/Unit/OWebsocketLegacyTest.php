@@ -26,24 +26,6 @@ final class OWebsocketLegacyTest extends WebsocketTestCase {
     }
 
     /**
-     * Characterize WS-04: a protected action validates the same token twice.
-     *
-     * @return void
-     */
-    public function testDoubleValidation(): void {
-        $this->connect(1);
-        $calls = 0;
-        OWebsocket::setValidateMethod(static function (string $token) use (&$calls): ?array {
-            $calls++;
-            return ['id' => 7];
-        });
-        OWebsocket::setUserData(7, 'fixture-token');
-        OWebsocketAction::register('private', EchoComponent::class, true);
-        OWebsocket::handleMessage('{"action":"private","data":{}}');
-        self::assertSame(2, $calls);
-    }
-
-    /**
      * Characterize WS-06: empty JSON arrays are accepted as objects.
      *
      * @return void

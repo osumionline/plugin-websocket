@@ -42,6 +42,7 @@ try {
         'fixture-a' => ['id' => 7, 'session' => 'first'],
         'fixture-a2' => ['id' => 7, 'session' => 'second'],
         'fixture-b' => ['id' => 8],
+        'fixture-throws' => throw new RuntimeException('fixture-validator-private-error'),
         default => null,
     });
 

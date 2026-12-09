@@ -14,11 +14,9 @@ final class LoginComponent {
      */
     public function render(ORequest $request): string {
         $token = $request->getParamString('token', '') ?? '';
-        $user = OWebsocket::validateToken($token);
-        if ($user === null) {
+        if (!OWebsocket::authenticate($token)) {
             return '{"status":"error","error":"unauthorized"}';
         }
-        OWebsocket::setUserData($user['id'], $token);
         return '{"status":"ok"}';
     }
 }

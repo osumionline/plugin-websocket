@@ -43,11 +43,15 @@ final class OWebsocket {
 	 */
 	private static ?Closure $validate_method = null;
 
+	/** @var bool Guard against recursive validator invocation. */
+	private static bool $validating_token = false;
+
 	/**
 	 * @var array<int|string, array{
 	 *   id:int|string,
 	 *   user_id:int|string|null,
 	 *   token:string|null,
+	 *   revision:int,
 	 *   data:array<string, mixed>
 	 * }>
 	 */
@@ -408,6 +412,7 @@ final class OWebsocket {
 			'id' => $connection_id,
 			'user_id' => null,
 			'token' => null,
+			'revision' => 0,
 			'data' => []
 		];
 
@@ -622,14 +627,27 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function setUserData(int|string $id, string $token, array $data = []): void {
+		self::associateUser($id, $token, $data, false);
+	}
+
+	/**
+	 * Commit identity and metadata; optionally replace instead of merging claims.
+	 * Return false if a synchronous listener changes the committed association.
+	 * @param int|string $id User identifier.
+	 * @param string $token Connection-local credential.
+	 * @param array<string, mixed> $data Metadata without trusted reserved fields.
+	 * @param bool $replace_data Whether data is an authoritative validator snapshot.
+	 * @return bool Whether the exact committed association survives delivery.
+	 */
+	private static function associateUser(int|string $id, string $token, array $data, bool $replace_data): bool {
 		$current_connection_id = self::getCurrentConnectionId();
 
 		if (is_null($current_connection_id)) {
-			return;
+			return false;
 		}
 
 		if (!array_key_exists($current_connection_id, self::$connections)) {
-			return;
+			return false;
 		}
 
 		if (array_key_exists('id', $data)) {
@@ -639,6 +657,7 @@ final class OWebsocket {
 			unset($data['token']);
 		}
 
+		$socket = self::$connection_objects[$current_connection_id];
 		// PHP array keys alias canonical numeric strings and integers.
 		// Preserve the identifier already stored in the user index.
 		$id = self::$users[$id]['id'] ?? $id;
@@ -673,8 +692,9 @@ final class OWebsocket {
 
 		self::$connections[$current_connection_id]['user_id'] = $id;
 		self::$connections[$current_connection_id]['token'] = $token;
-		self::$connections[$current_connection_id]['data'] = $previous_user_id === $id && $previous_token === $token
+		self::$connections[$current_connection_id]['data'] = !$replace_data && $previous_user_id === $id && $previous_token === $token
 			? array_merge($previous_data, $data) : $data;
+		$revision = ++self::$connections[$current_connection_id]['revision'];
 		self::debug(sprintf('Connection %s associated with user %s.', strval($current_connection_id), strval($id)));
 		if ($previous_user_id !== $id) {
 			$events[] = new OWebsocketLifecycleNotification(
@@ -683,6 +703,7 @@ final class OWebsocket {
 			);
 			self::emitLifecycle($events);
 		}
+		return self::hasCurrentRevision($socket, $revision);
 	}
 
 	/**
@@ -784,25 +805,84 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Check if current connection is authenticated
-	 *
-	 * A connection is considered authenticated if it has user data,
-	 * a token and the token validation method confirms it is valid.
-	 *
-	 * @return bool Indicates if current connection is authenticated
+	 * Validate a credential and establish its identity on the current socket.
+	 * A rejected login does not replace an existing association. An explicit
+	 * successful login emits UserAuthenticated, unlike trusted setUserData().
+	 * @param string $token Candidate credential, treated as opaque.
+	 * @return bool Whether the login succeeds and its association survives hooks.
+	 */
+	public static function authenticate(string $token): bool {
+		$id = self::$current_connection_id;
+		$socket = $id === null ? null : (self::$connection_objects[$id] ?? null);
+		if ($socket === null || self::$stopping) {
+			return false;
+		}
+		$revision = self::$connections[$id]['revision'];
+		$validator = self::$validate_method;
+		$validated = self::validateToken($token);
+		if ($validated === null || !self::hasCurrentRevision($socket, $revision) || self::$stopping) {
+			return false;
+		}
+		if (!self::associateUser($validated['id'], $token, $validated, true) || self::$stopping
+			|| self::$validate_method !== $validator) {
+			return false;
+		}
+		$revision = self::$connections[$id]['revision'];
+		$user_id = self::$connections[$id]['user_id'];
+		self::emitLifecycle([new OWebsocketLifecycleNotification(
+			OWebsocketLifecycleEvent::UserAuthenticated, $id, $user_id,
+			self::userConnectionCount($user_id), 'authentication'
+		)]);
+		return self::hasCurrentRevision($socket, $revision) && !self::$stopping
+			&& self::$validate_method === $validator;
+	}
+
+	/**
+	 * Check current credentials against the configured validator now; no cache.
+	 * Association alone is insufficient and a mismatched identity is rejected.
+	 * @return bool Whether the current connection passes fresh validation.
 	 */
 	public static function isAuthenticated(): bool {
-		$user_data = self::getUserData();
+		return self::validateCurrentConnection();
+	}
 
-		if (is_null($user_data)) {
+	/**
+	 * Verify the same exact socket and association revision still own the context.
+	 * @param ConnectionInterface $socket Original socket.
+	 * @param int $revision Original association revision.
+	 * @return bool Whether the context and association remain unchanged.
+	 */
+	private static function hasCurrentRevision(ConnectionInterface $socket, int $revision): bool {
+		$id = self::$current_connection_id;
+		return $id !== null && (self::$connection_objects[$id] ?? null) === $socket
+			&& self::$connections[$id]['revision'] === $revision;
+	}
+
+	/**
+	 * Validate the current connection exactly once and refresh its local claims.
+	 * Never adopt another identity from the validator during protected dispatch.
+	 * @return bool Whether the original connection is still authorized.
+	 */
+	private static function validateCurrentConnection(): bool {
+		$id = self::$current_connection_id;
+		$socket = $id === null ? null : (self::$connection_objects[$id] ?? null);
+		if ($socket === null || self::$stopping) {
 			return false;
 		}
-
-		if (!array_key_exists('token', $user_data) || !is_string($user_data['token'])) {
+		$entry = self::$connections[$id];
+		if ($entry['user_id'] === null || $entry['token'] === null) {
 			return false;
 		}
-
-		return !is_null(self::validateToken($user_data['token']));
+		$validated = self::validateToken($entry['token']);
+		if ($validated === null || !self::hasCurrentRevision($socket, $entry['revision'])
+			|| self::$stopping || (string) $validated['id'] !== (string) $entry['user_id']) {
+			return false;
+		}
+		unset($validated['id'], $validated['token']);
+		// The validator is authoritative: removed claims must not survive.
+		self::$connections[$id]['data'] = $validated;
+		self::$users[$entry['user_id']]['data'] = array_merge(self::$users[$entry['user_id']]['data'], $validated);
+		return true;
 	}
 
 	/**
@@ -923,35 +1003,41 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Validate a token using configured validation method
-	 *
-	 * @param string $token Token to be validated
-	 *
-	 * @return ?array<string, mixed> User data if token is valid, null otherwise
+	 * Validate an opaque credential with the configured synchronous callback.
+	 * Empty tokens, invalid results, recursive calls and failures are rejected.
+	 * The callback receives only the token and runs without connection context.
+	 * @param string $token Candidate credential.
+	 * @return ?array<string, mixed> Validated identity and metadata, or null.
 	 */
 	public static function validateToken(string $token): ?array {
-		if (is_null(self::$validate_method)) {
+		$validator = self::$validate_method;
+		if ($validator === null || trim($token) === '' || self::$validating_token) {
 			return null;
 		}
-
-		$result = call_user_func(self::$validate_method, $token);
-
-		if (is_null($result)) {
-			self::debug('Token validation failed.');
+		$result = null;
+		self::$validating_token = true;
+		try {
+			self::withoutConnectionContext(static function () use ($validator, $token, &$result): void {
+				$result = $validator($token);
+			});
+		} catch (Throwable $e) {
+			try {
+				error_log('[OWebsocket] Token validator failed.');
+			} catch (Throwable $logging_error) {
+				// Logging must not turn a rejected credential into a loop failure.
+			}
+			return null;
+		} finally {
+			self::$validating_token = false;
+		}
+		if (self::$validate_method !== $validator || !is_array($result)) {
 			return null;
 		}
-
-		if (!is_array($result)) {
-			self::debug('Token validation returned invalid data.');
+		$id = $result['id'] ?? null;
+		if (!is_int($id) && (!is_string($id) || trim($id) === '')) {
 			return null;
 		}
-
-		if (!array_key_exists('id', $result)) {
-			self::debug('Token validation did not return a user id.');
-			return null;
-		}
-
-		self::debug(sprintf('Token validated for user %s.', strval($result['id'])));
+		unset($result['token']);
 		return $result;
 	}
 
@@ -1004,48 +1090,14 @@ final class OWebsocket {
 		self::debug(sprintf('Executing action "%s".', $action));
 
 		if ($action_definition['protected']) {
-			if (!self::isAuthenticated()) {
-				self::debug(sprintf('Unauthorized access to protected action "%s".', $action));
-				self::send(self::getErrorJson(OWebsocketError::Unauthorized));
-				return;
-			}
-
-			$current_user_data = self::getUserData();
-
-			if (
-				is_null($current_user_data) ||
-				!array_key_exists('token', $current_user_data) ||
-				!is_string($current_user_data['token'])
-			) {
-				self::debug(sprintf('Missing token for protected action "%s".', $action));
-				self::send(self::getErrorJson(OWebsocketError::Unauthorized));
-				return;
-			}
-
-			$validated_user_data = self::validateToken($current_user_data['token']);
-
-			if (is_null($validated_user_data)) {
-				self::debug(sprintf('Token revalidation failed for action "%s".', $action));
-				self::send(self::getErrorJson(OWebsocketError::Unauthorized));
-				return;
-			}
-
-			$validated_user_id = $validated_user_data['id'];
-			unset($validated_user_data['id']);
-
-			// A lifecycle listener may synchronously remove or reassociate the socket.
-			$validated_connection_id = self::getCurrentConnectionId();
-			$validated_connection = $validated_connection_id === null ? null : (self::$connection_objects[$validated_connection_id] ?? null);
-			$expected_user_id = self::$users[$validated_user_id]['id'] ?? $validated_user_id;
-			self::setUserData($validated_user_id, $current_user_data['token'], $validated_user_data);
-			if ($validated_connection === null || !self::isRegisteredConnection($validated_connection)
-				|| self::getCurrentConnectionId() !== $validated_connection_id) {
-				return;
-			}
-			$associated = self::getUserData();
-			if (($associated['id'] ?? null) !== $expected_user_id
-				|| ($associated['token'] ?? null) !== $current_user_data['token']) {
-				self::send(self::getErrorJson(OWebsocketError::Unauthorized));
+			$sender_id = self::$current_connection_id;
+			$sender = $sender_id === null ? null : (self::$connection_objects[$sender_id] ?? null);
+			if (!self::validateCurrentConnection()) {
+				// Never send the error to a replacement socket or a different context.
+				if ($sender !== null && self::$current_connection_id === $sender_id
+					&& self::isRegisteredConnection($sender)) {
+					self::send(self::getErrorJson(OWebsocketError::Unauthorized));
+				}
 				return;
 			}
 		}

@@ -4,12 +4,10 @@ namespace Osumi\OsumiFramework\Plugins\Tests\Unit;
 
 use Error;
 use Osumi\OsumiFramework\Plugins\OWebsocket;
-use Osumi\OsumiFramework\Plugins\OWebsocketAction;
 use Osumi\OsumiFramework\Plugins\OWebsocketHandler;
 use Osumi\OsumiFramework\Plugins\OWebsocketLifecycleEvent as Event;
 use Osumi\OsumiFramework\Plugins\OWebsocketLifecycleNotification as Notification;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\MemoryConnection;
-use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LifecycleProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\WebsocketTestCase;
 use RuntimeException;
 
@@ -324,47 +322,36 @@ final class OWebsocketLifecycleTest extends WebsocketTestCase {
     }
 
     /**
-     * When legacy revalidation changes identity and a hook clears the new user,
-     * the protected action must not run with a removed connection.
+     * Explicit login must fail if an association listener closes its socket.
      * @return void
      */
-    public function testProtectedDispatchAbortsWhenAssociationHookRevokesSocket(): void {
+    public function testAuthenticationAbortsWhenAssociationHookRevokesSocket(): void {
         $socket = $this->connect(1);
-        OWebsocket::setUserData(7, 'fixture-token');
         OWebsocket::setValidateMethod(static fn (string $token): array => ['id' => 8]);
-        OWebsocketAction::register('guarded', LifecycleProbeComponent::class, true);
-        LifecycleProbeComponent::$calls = 0;
         OWebsocket::on(Event::UserAssociated, static function (Notification $event): void {
             OWebsocket::clearUserData($event->user_id);
         });
-        OWebsocket::handleMessage('{"action":"guarded","data":{}}');
-        self::assertSame(0, LifecycleProbeComponent::$calls);
+        self::assertFalse(OWebsocket::authenticate('fixture-token'));
         self::assertSame(1, $socket->closeCalls);
         self::assertSame([], $socket->messages);
         self::assertNull(OWebsocket::getCurrentConnectionId());
     }
 
     /**
-     * A hook changing the same socket's identity invalidates the authorization
-     * snapshot for the current protected request.
+     * Changing credentials in an association listener invalidates the login.
      * @return void
      */
-    public function testProtectedDispatchRejectsReassociationDuringHook(): void {
+    public function testAuthenticationRejectsReassociationDuringHook(): void {
         $socket = $this->connect(1);
-        OWebsocket::setUserData(7, 'fixture-token');
         OWebsocket::setValidateMethod(static fn (string $token): array => ['id' => 8]);
-        OWebsocketAction::register('guarded', LifecycleProbeComponent::class, true);
-        LifecycleProbeComponent::$calls = 0;
         OWebsocket::on(Event::UserAssociated, static function (Notification $event): void {
             if ($event->user_id === 8) {
                 OWebsocket::setCurrentConnectionId($event->connection_id);
                 OWebsocket::setUserData(9, 'new-token');
             }
         });
-        OWebsocket::handleMessage('{"action":"guarded","data":{}}');
-        self::assertSame(0, LifecycleProbeComponent::$calls);
-        self::assertSame(['status' => 'error', 'error' => 'unauthorized'],
-            json_decode($socket->messages[0], true, 512, JSON_THROW_ON_ERROR));
+        self::assertFalse(OWebsocket::authenticate('fixture-token'));
+        self::assertSame([], $socket->messages);
         self::assertSame(9, OWebsocket::getUserData()['id']);
     }
 }

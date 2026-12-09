@@ -211,21 +211,21 @@ final class OWebsocketRatchetTest extends TestCase {
         do {
             $response = $first->request('lifecycle-probe');
             $events = $response['events'] ?? [];
-            if (count($events) >= 6) {
+            if (count($events) >= 8) {
                 break;
             }
             usleep(10000);
         } while (microtime(true) < $deadline);
-        self::assertSame(['connection_opened', 'connection_opened', 'user_associated', 'user_associated',
-            'user_disassociated', 'connection_closed'], array_column($events, 'event'));
-        self::assertSame([null, null, 7, 7, 7, 7], array_column($events, 'userId'));
-        self::assertSame([null, null, 1, 2, 1, 1], array_column($events, 'count'));
-        self::assertSame(['open', 'open', 'association', 'association', 'transport_closed', 'transport_closed'], array_column($events, 'reason'));
-        self::assertSame([null, null, null, null, null, null], array_column($events, 'context'));
+        self::assertSame(['connection_opened', 'connection_opened', 'user_associated', 'user_authenticated',
+            'user_associated', 'user_authenticated', 'user_disassociated', 'connection_closed'], array_column($events, 'event'));
+        self::assertSame([null, null, 7, 7, 7, 7, 7, 7], array_column($events, 'userId'));
+        self::assertSame([null, null, 1, 1, 2, 2, 1, 1], array_column($events, 'count'));
+        self::assertSame(['open', 'open', 'association', 'authentication', 'association', 'authentication', 'transport_closed', 'transport_closed'], array_column($events, 'reason'));
+        self::assertSame(array_fill(0, 8, null), array_column($events, 'context'));
         $firstId = $events[0]['connectionId'];
         $secondId = $events[1]['connectionId'];
         self::assertNotSame($firstId, $secondId);
-        self::assertSame([$firstId, $secondId, $firstId, $secondId, $secondId, $secondId], array_column($events, 'connectionId'));
+        self::assertSame([$firstId, $secondId, $firstId, $firstId, $secondId, $secondId, $secondId, $secondId], array_column($events, 'connectionId'));
     }
 
     /**
@@ -278,7 +278,7 @@ final class OWebsocketRatchetTest extends TestCase {
         self::assertSame(['status' => 'error', 'error' => 'unauthorized'], $second->request('private-counter'));
         self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
         $events = $second->request('lifecycle-probe')['events'];
-        self::assertSame('user_associated', $events[array_key_last($events)]['event']);
+        self::assertSame('user_authenticated', $events[array_key_last($events)]['event']);
         self::assertSame(8, $events[array_key_last($events)]['userId']);
         self::assertSame(['status' => 'ok'], $second->request('timer-probe', ['shutdown' => true]));
         self::assertSame(1000, $second->receiveCloseCode());
@@ -318,6 +318,20 @@ final class OWebsocketRatchetTest extends TestCase {
         self::assertSame(1000, $client->receiveCloseCode());
         self::assertSame(0, $this->server->awaitExit(), $this->server->output());
         self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
+    }
+
+    /**
+     * A validator exception is a rejected login, not a transport failure.
+     * @return void
+     */
+    public function testValidatorExceptionDoesNotDisconnectClient(): void {
+        $client = $this->client();
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'],
+            $client->request('login', ['token' => 'fixture-throws']));
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'], $client->request('private-counter'));
+        self::assertSame(['status' => 'ok'], $client->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['id' => 7, 'session' => 'first'], $client->request('session-probe'));
+        self::assertStringNotContainsString('fixture-validator-private-error', $this->server->output());
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Osumi\OsumiFramework\Plugins;
 enum OWebsocketLifecycleEvent: string {
     case ConnectionOpened = 'connection_opened';
     case UserAssociated = 'user_associated';
+    case UserAuthenticated = 'user_authenticated';
     case UserDisassociated = 'user_disassociated';
     case ConnectionClosed = 'connection_closed';
     case ConnectionError = 'connection_error';
