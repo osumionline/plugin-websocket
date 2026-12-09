@@ -7,6 +7,7 @@ use Osumi\OsumiFramework\Plugins\OWebsocketLifecycleEvent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LifecycleProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ConnectionCountComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ChannelProbeComponent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ExternalScenario;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\SessionProbeComponent;
@@ -60,6 +61,7 @@ try {
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';
+    $external_scenario_id = $mode === 'external-scenario' ? ExternalScenario::register($root) : null;
     if ($mode === 'external-events') {
         // A simulated independent source, registered before the server starts.
         // Wait for the synthetic recipients to be ready, without a push action.
@@ -186,6 +188,12 @@ try {
                 throw new RuntimeException('Application timer leaked after start() returned.');
             }
             fwrite(STDOUT, "FIXTURE_TIMERS_CLEARED\n");
+        }
+        if ($external_scenario_id !== null) {
+            if (OWebsocket::hasTimer($external_scenario_id) || OWebsocket::getDiagnostics()['timers'] !== 0) {
+                throw new RuntimeException('External scenario source leaked after shutdown.');
+            }
+            fwrite(STDOUT, "FIXTURE_EXTERNAL_SOURCE_CLEARED\n");
         }
         $state = json_decode(OWebsocket::getDebugInfo(), true, 512, JSON_THROW_ON_ERROR);
         if (OWebsocket::isRunning() || OWebsocket::stop() || OWebsocket::getCurrentConnectionId() !== null ||

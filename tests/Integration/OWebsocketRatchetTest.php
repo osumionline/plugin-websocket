@@ -200,6 +200,96 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * A producer outside the socket process publishes advisory events, revokes
+     * a credential shared by two sockets, then stops the server. Reconnecting
+     * with a valid credential requires new channel subscriptions.
+     * @return void
+     */
+    public function testExternalProducerRevocationAndReconnectLifecycle(): void {
+        $this->server = new LocalServer('external-scenario');
+        $first = $this->client();
+        $sameSession = $this->client();
+        $otherSession = $this->client();
+        $anotherUser = $this->client();
+        $anonymous = $this->client();
+        $ok = ['status' => 'ok'];
+        $room = ['event' => 'room.updated'];
+        $account = ['event' => 'account.updated'];
+        $barrier = ['event' => 'external-barrier'];
+        foreach ([$first, $sameSession] as $client) {
+            self::assertSame($ok, $client->request('login', ['token' => 'fixture-a']));
+            self::assertTrue($client->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+        }
+        self::assertTrue($first->request('channel-probe', ['operation' => 'authorized-extra'])['changed']);
+        self::assertSame($ok, $otherSession->request('login', ['token' => 'fixture-a2']));
+        self::assertTrue($otherSession->request('channel-probe', ['operation' => 'authorized-extra'])['changed']);
+        self::assertSame($ok, $anotherUser->request('login', ['token' => 'fixture-b']));
+        self::assertTrue($anotherUser->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+
+        // The parent process, not an incoming WebSocket action, triggers the push.
+        $this->server->publishExternalCommand('notify');
+        foreach ([$first, $sameSession, $otherSession] as $client) {
+            self::assertSame($room, $client->receiveJson());
+            self::assertSame($account, $client->receiveJson());
+            self::assertSame($barrier, $client->receiveJson());
+        }
+        self::assertSame($room, $anotherUser->receiveJson());
+        self::assertSame($barrier, $anotherUser->receiveJson());
+        self::assertSame($barrier, $anonymous->receiveJson());
+
+        $this->server->publishExternalCommand('revoke-first');
+        self::assertSame(1000, $first->receiveCloseCode());
+        self::assertSame(1000, $sameSession->receiveCloseCode());
+        foreach ([$otherSession, $anotherUser, $anonymous] as $client) {
+            self::assertSame($barrier, $client->receiveJson());
+        }
+        $diagnostics = $anotherUser->request('connection-count', ['diagnostics' => true]);
+        self::assertSame(3, $diagnostics['connections']);
+        self::assertSame(2, $diagnostics['channel_memberships']);
+        self::assertSame(2, $diagnostics['channels']);
+        $events = array_values(array_filter($anotherUser->request('lifecycle-probe')['events'],
+            static fn (array $event): bool => $event['reason'] === 'session_revoked'));
+        self::assertSame(['user_disassociated', 'connection_closed', 'user_disassociated', 'connection_closed', 'session_revoked'],
+            array_column($events, 'event'));
+
+        $replacement = $this->client();
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'],
+            $replacement->request('login', ['token' => 'fixture-a']));
+        self::assertSame($ok, $replacement->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['id' => 7, 'session' => 'second'], $replacement->request('session-probe'));
+        self::assertFalse($replacement->request('channel-probe')['joined']);
+        $this->server->publishExternalCommand('notify');
+        self::assertSame($account, $replacement->receiveJson()); // No inherited room subscription.
+        self::assertSame($barrier, $replacement->receiveJson());
+        self::assertSame($room, $otherSession->receiveJson());
+        self::assertSame($account, $otherSession->receiveJson());
+        self::assertSame($barrier, $otherSession->receiveJson());
+        self::assertSame($room, $anotherUser->receiveJson());
+        self::assertSame($barrier, $anotherUser->receiveJson());
+        self::assertSame($barrier, $anonymous->receiveJson());
+
+        self::assertTrue($replacement->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+        $this->server->publishExternalCommand('notify');
+        foreach ([$otherSession, $replacement] as $client) {
+            self::assertSame($room, $client->receiveJson());
+            self::assertSame($account, $client->receiveJson());
+            self::assertSame($barrier, $client->receiveJson());
+        }
+        self::assertSame($room, $anotherUser->receiveJson());
+        self::assertSame($barrier, $anotherUser->receiveJson());
+        self::assertSame($barrier, $anonymous->receiveJson());
+
+        $this->server->publishExternalCommand('stop');
+        foreach ([$otherSession, $replacement, $anotherUser, $anonymous] as $client) {
+            self::assertSame(1000, $client->receiveCloseCode());
+        }
+        self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+        self::assertStringContainsString('FIXTURE_EXTERNAL_SOURCE_CLEARED', $this->server->output());
+        self::assertStringContainsString('FIXTURE_STATE_CLEARED 1', $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
+    }
+
+    /**
      * Protected actions reject an anonymous peer and accept an authenticated peer.
      * @return void
      */

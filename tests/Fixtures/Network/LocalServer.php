@@ -139,6 +139,28 @@ final class LocalServer {
     }
 
     /**
+     * Publish one test-only command from the parent process, atomically making
+     * it visible to the child after the file is complete. Wait for the previous
+     * command's barrier before publishing again.
+     * @param string $command Fixed synthetic external command.
+     * @return void
+     */
+    public function publishExternalCommand(string $command): void {
+        if (!in_array($command, ['notify', 'revoke-first', 'stop'], true)) {
+            throw new RuntimeException('Invalid external fixture command.');
+        }
+        $path = $this->root . '/external-command';
+        clearstatcache(true, $path);
+        if (!$this->running() || file_exists($path)) {
+            throw new RuntimeException('External fixture mailbox unavailable.');
+        }
+        $temporary = $path . '.tmp';
+        if (file_put_contents($temporary, $command) !== strlen($command) || !rename($temporary, $path)) {
+            throw new RuntimeException('Cannot publish external fixture command.');
+        }
+    }
+
+    /**
      * Terminate the owned process and remove its temporary files.
      * @return void
      */
