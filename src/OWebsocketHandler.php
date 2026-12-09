@@ -9,6 +9,13 @@ use Ratchet\MessageComponentInterface;
 /** Internal Ratchet transport adapter for the existing OWebsocket dispatcher. */
 final class OWebsocketHandler implements MessageComponentInterface {
     /**
+     * Attach optional protocol heartbeat monitoring to this handler.
+     * @param OWebsocketHeartbeat|null $heartbeat Heartbeat for the current server run.
+     * @return void
+     */
+    public function __construct(private readonly ?OWebsocketHeartbeat $heartbeat = null) {}
+
+    /**
      * Register an opened WebSocket connection.
      *
      * @param ConnectionInterface $conn Opened connection.
@@ -16,6 +23,7 @@ final class OWebsocketHandler implements MessageComponentInterface {
      */
     public function onOpen(ConnectionInterface $conn): void {
         OWebsocket::addConnection($conn);
+        $this->heartbeat?->track($conn);
     }
 
     /**
@@ -40,6 +48,7 @@ final class OWebsocketHandler implements MessageComponentInterface {
      * @return void
      */
     public function onClose(ConnectionInterface $conn): void {
+        $this->heartbeat?->forget($conn);
         OWebsocket::removeConnectionObject($conn);
     }
 
@@ -52,6 +61,7 @@ final class OWebsocketHandler implements MessageComponentInterface {
      * @return void
      */
     public function onError(ConnectionInterface $conn, Exception $e): void {
+        $this->heartbeat?->forget($conn);
         OWebsocket::closeConnectionObject($conn);
     }
 }

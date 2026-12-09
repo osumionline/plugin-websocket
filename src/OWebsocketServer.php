@@ -4,10 +4,10 @@ namespace Osumi\OsumiFramework\Plugins;
 
 use Closure;
 use InvalidArgumentException;
+use Ratchet\ConnectionInterface;
 use Ratchet\Http\HttpServer;
 use Ratchet\Http\Router;
 use Ratchet\Server\IoServer;
-use Ratchet\WebSocket\WsServer;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use React\Socket\ConnectionInterface as TcpConnection;
@@ -25,7 +25,7 @@ final class OWebsocketServer {
 
     private SocketServer $socket;
     private IoServer $server;
-    private OWebsocketKeepAliveLoop $keepalive;
+    private OWebsocketHeartbeat $heartbeat;
     /** @var SplObjectStorage<TcpConnection, null> */
     private SplObjectStorage $peers;
     /** @var array<int, Closure> */
@@ -42,10 +42,12 @@ final class OWebsocketServer {
      * @param string $path WebSocket endpoint path.
      * @param string $bind_address IPv4 or IPv6 address to listen on.
      * @param LoopInterface $loop Event loop shared by all server components.
-     * @throws InvalidArgumentException If the port or bind address is invalid.
+     * @param float $heartbeat_interval Seconds until next ping; zero disables.
+     * @param float $heartbeat_timeout Seconds allowed for a pong.
+     * @throws InvalidArgumentException If listening or heartbeat configuration is invalid.
      * @return void
      */
-    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop) {
+    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0) {
         if ($port < 0 || $port > 65535) {
             throw new InvalidArgumentException('WebSocket port must be between 0 and 65535.');
         }
@@ -53,8 +55,8 @@ final class OWebsocketServer {
             throw new InvalidArgumentException('WebSocket bind_address must be an IPv4 or IPv6 address.');
         }
         $this->peers = new SplObjectStorage();
-        $this->keepalive = new OWebsocketKeepAliveLoop($loop);
-        $ws = new WsServer(new OWebsocketHandler());
+        $this->heartbeat = new OWebsocketHeartbeat($loop, $heartbeat_interval, $heartbeat_timeout);
+        $ws = new OWebsocketHeartbeatServer($this->heartbeat);
         $routes = new RouteCollection();
         // Preserve host/path/GET routing. Origin policy is addressed in hito 4.
         $routes->add('websocket', new Route($path, ['_controller' => $ws], [], [], $host, [], ['GET']));
@@ -66,8 +68,6 @@ final class OWebsocketServer {
             // Register before IoServer so even incomplete HTTP handshakes are tracked.
             $this->socket->on('connection', $this->trackPeer(...));
             $this->server = new IoServer($http, $this->socket, $loop);
-            // Ratchet does not return the timer handle; the adapter retains it.
-            $ws->enableKeepAlive($this->keepalive, 30);
         } catch (Throwable $e) {
             $this->release();
             throw $e;
@@ -130,7 +130,7 @@ final class OWebsocketServer {
     }
 
     /**
-     * Stop accepting new peers and stop the internal keepalive timer.
+     * Stop accepting new peers and cancel all owned heartbeat timers.
      * @return void
      */
     public function stopAccepting(): void {
@@ -138,7 +138,16 @@ final class OWebsocketServer {
             $this->accepting = false;
             $this->socket->close();
         }
-        $this->keepalive->cancelAll();
+        $this->heartbeat->stop();
+    }
+
+    /**
+     * Cancel heartbeat monitoring as soon as the facade unregisters a socket.
+     * @param ConnectionInterface $peer Exact WebSocket connection.
+     * @return void
+     */
+    public function forgetHeartbeat(ConnectionInterface $peer): void {
+        $this->heartbeat->forget($peer);
     }
 
     /**

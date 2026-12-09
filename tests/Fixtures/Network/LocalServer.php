@@ -18,7 +18,7 @@ final class LocalServer {
 
     /**
      * Start a server subprocess; ensure cleanup if startup fails.
-     * @param string $mode Fixture mode: single, restart or failed-start.
+     * @param string $mode Fixture mode: single, restart, failed-start or heartbeat.
      * @return void
      */
     public function __construct(string $mode = 'single') {

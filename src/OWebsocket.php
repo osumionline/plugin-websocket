@@ -322,6 +322,7 @@ final class OWebsocket {
 			throw new RuntimeException('WebSocket server is already running.');
 		}
 		$config = self::getPluginConfig();
+		$heartbeat = OWebsocketHeartbeat::settings($config);
 
 		$host = self::DEFAULT_HOST;
 		if (array_key_exists('host', $config) && is_string($config['host']) && trim($config['host']) !== '') {
@@ -356,12 +357,13 @@ final class OWebsocket {
 		self::debug(sprintf('Bind address: %s', $bind_address));
 		self::debug(sprintf('Port: %d', $port));
 		self::debug(sprintf('Path: %s', $path));
+		self::debug($heartbeat['interval'] === 0.0 ? 'Heartbeat disabled.' : sprintf('Heartbeat interval: %g s; pong timeout: %g s.', $heartbeat['interval'], $heartbeat['timeout']));
 		self::debug(sprintf('Debug mode: %s', self::$debug ? 'enabled' : 'disabled'));
 
 		$loop = Loop::get();
 		$timers->attachLoop($loop);
 		try {
-			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop);
+			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout']);
 			self::$server = $server;
 			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
 				$server->installSignals(static function (): void { self::stop(); });
@@ -473,10 +475,11 @@ final class OWebsocket {
 	/**
 	 * Check object identity, not only the reusable transport resource identifier.
 	 *
+	 * @internal Transport and heartbeat adapter API.
 	 * @param ConnectionInterface $connection Transport socket.
 	 * @return bool Whether this exact socket is currently registered.
 	 */
-	private static function isRegisteredConnection(ConnectionInterface $connection): bool {
+	public static function isRegisteredConnection(ConnectionInterface $connection): bool {
 		return (self::$connection_objects[$connection->resourceId] ?? null) === $connection;
 	}
 
@@ -528,6 +531,7 @@ final class OWebsocket {
 		self::detachUserConnection($id, $user_id);
 		$count = $user_id === null ? null : self::userConnectionCount($user_id);
 		unset(self::$connections[$id], self::$connection_objects[$id]);
+		self::$server?->forgetHeartbeat($connection);
 		if (self::$current_connection_id === $id) {
 			self::$current_connection_id = null;
 		}
@@ -587,6 +591,23 @@ final class OWebsocket {
 	 */
 	public static function closeConnectionObject(ConnectionInterface $connection): void {
 		$events = self::detachConnectionObject($connection, 'transport_error');
+		if ($events !== []) {
+			try {
+				self::emitLifecycle($events);
+			} finally {
+				self::closeDetachedConnection($connection);
+			}
+		}
+	}
+
+	/**
+	 * Retire the exact socket after a missed protocol pong without invalidating its credential.
+	 * @internal Heartbeat adapter API.
+	 * @param ConnectionInterface $connection Unresponsive socket.
+	 * @return void
+	 */
+	public static function timeoutConnectionObject(ConnectionInterface $connection): void {
+		$events = self::detachConnectionObject($connection, 'heartbeat_timeout');
 		if ($events !== []) {
 			try {
 				self::emitLifecycle($events);

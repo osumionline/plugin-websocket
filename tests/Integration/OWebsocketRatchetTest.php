@@ -394,6 +394,63 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Ratchet sends genuine protocol pings and closes a peer that returns a wrong pong.
+     * The removal is visible through the lifecycle API, and the token is not revoked.
+     * @return void
+     */
+    public function testHeartbeatTimeoutClosesAndRemovesRealSocket(): void {
+        $this->server = new LocalServer('heartbeat');
+        $first = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        $payload = $first->receivePing();
+        $first->pong($payload . '-wrong');
+        self::assertSame(1000, $first->receiveCloseCode());
+        $next = $this->client();
+        self::assertSame(['connections' => 1], $next->request('connection-count'));
+        self::assertSame(['status' => 'ok'], $next->request('login', ['token' => 'fixture-a']));
+        $events = array_values(array_filter($next->request('lifecycle-probe')['events'],
+            static fn (array $event): bool => $event['reason'] === 'heartbeat_timeout'));
+        self::assertSame(['user_disassociated', 'connection_closed'], array_column($events, 'event'));
+        self::assertSame([7, 7], array_column($events, 'userId'));
+        self::assertSame([0, 0], array_column($events, 'count'));
+        self::assertSame([null, null], array_column($events, 'context'));
+    }
+
+    /**
+     * Matching protocol pongs keep the connection live beyond the original deadline.
+     * @return void
+     */
+    public function testMatchingPongsKeepRealSocketAlive(): void {
+        $this->server = new LocalServer('heartbeat');
+        $client = $this->client();
+        $first = $client->receivePing();
+        $client->pong($first);
+        $second = $client->receivePing();
+        self::assertNotSame($first, $second);
+        $client->pong($second);
+        $third = $client->receivePing();
+        self::assertNotSame($second, $third);
+        $client->pong($third);
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
+        self::assertSame('fixture-ping', $client->ping('fixture-ping'));
+    }
+
+    /**
+     * Orderly shutdown cancels a real outstanding heartbeat deadline and frees the loop.
+     * @return void
+     */
+    public function testShutdownCancelsOutstandingHeartbeatDeadline(): void {
+        $this->server = new LocalServer('heartbeat');
+        $client = $this->client();
+        self::assertSame(['status' => 'ok'], $client->request('login', ['token' => 'fixture-a']));
+        $client->receivePing();
+        self::assertSame(['status' => 'ok'], $client->request('timer-probe', ['shutdown' => true]));
+        self::assertSame(1000, $client->receiveCloseCode());
+        self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
+    }
+
+    /**
      * A different path must not be upgraded; the configured route still works.
      * @return void
      */

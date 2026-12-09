@@ -53,6 +53,12 @@ try {
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';
+    if ($mode === 'heartbeat') {
+        $settings = $config->getPluginConfig('websocket');
+        $settings['heartbeat_interval'] = 0.5;
+        $settings['heartbeat_timeout'] = 0.9;
+        $config->setPluginConfig('websocket', $settings);
+    }
     if ($mode === 'failed-start') {
         $blocker = null;
         try {

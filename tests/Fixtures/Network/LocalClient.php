@@ -107,6 +107,27 @@ final class LocalClient {
     }
 
     /**
+     * Receive a server protocol ping without automatically responding.
+     * @return string Ping payload.
+     */
+    public function receivePing(): string {
+        [$opcode, $payload] = $this->readFrame();
+        if ($opcode !== 9) {
+            throw new RuntimeException('Expected a server ping frame; received opcode ' . $opcode);
+        }
+        return $payload;
+    }
+
+    /**
+     * Reply with a masked pong control frame.
+     * @param string $payload Echo of the server ping (or intentionally wrong test payload).
+     * @return void
+     */
+    public function pong(string $payload): void {
+        $this->sendFrame(10, $payload);
+    }
+
+    /**
      * Read a WebSocket close frame without sending another application request.
      * @return int Close status code.
      */
