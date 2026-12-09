@@ -79,6 +79,62 @@ final class OWebsocket {
 	/** @var OWebsocketTimerRegistry|null Application timer registry, created lazily. */
 	private static ?OWebsocketTimerRegistry $timer_registry = null;
 
+	/** @var OWebsocketLifecycleRegistry|null Application lifecycle listeners. */
+	private static ?OWebsocketLifecycleRegistry $lifecycle_registry = null;
+
+	/**
+	 * Register a synchronous listener for a lifecycle transition. Listeners run
+	 * without an implicit connection and receive a credential-free snapshot.
+	 *
+	 * @param OWebsocketLifecycleEvent $event Transition of interest.
+	 * @param callable(OWebsocketLifecycleNotification): void $listener Application callback.
+	 * @return int Listener identifier, valid until removed within this process.
+	 */
+	public static function on(OWebsocketLifecycleEvent $event, callable $listener): int {
+		self::$lifecycle_registry ??= new OWebsocketLifecycleRegistry();
+		return self::$lifecycle_registry->add($event, static function (OWebsocketLifecycleNotification $notification) use ($listener): void {
+			self::withoutConnectionContext(static function () use ($listener, $notification): void {
+				$listener($notification);
+			});
+		});
+	}
+
+	/**
+	 * Remove a registered lifecycle listener; does not interrupt an executing callback.
+	 * @param int $id Listener identifier returned by on().
+	 * @return bool Whether the listener was removed.
+	 */
+	public static function off(int $id): bool {
+		return self::$lifecycle_registry?->remove($id) ?? false;
+	}
+
+	/**
+	 * Deliver already committed lifecycle transitions in their original order.
+	 * @param list<OWebsocketLifecycleNotification> $events Ordered notifications.
+	 * @return void
+	 */
+	private static function emitLifecycle(array $events): void {
+		self::$lifecycle_registry?->emit($events);
+	}
+
+	/**
+	 * Run a synchronous application callback without a connection context.
+	 * Restore the exact previous socket only if it remains registered.
+	 * @param callable(): void $callback Application callback.
+	 * @return void
+	 */
+	private static function withoutConnectionContext(callable $callback): void {
+		$previous_id = self::$current_connection_id;
+		$previous = $previous_id === null ? null : (self::$connection_objects[$previous_id] ?? null);
+		self::setCurrentConnectionId(null);
+		try {
+			$callback();
+		} finally {
+			self::setCurrentConnectionId($previous !== null && self::isRegisteredConnection($previous)
+				? $previous->resourceId : null);
+		}
+	}
+
 	/**
 	 * Schedule a synchronous callback once, after a positive interval in seconds.
 	 * Before start(), the timer remains pending until the server loop is attached.
@@ -146,15 +202,7 @@ final class OWebsocket {
 	 */
 	private static function registerTimer(float $interval, callable $callback, bool $periodic): int {
 		return self::timerRegistry()->add($interval, static function () use ($callback): void {
-			$previous_id = self::$current_connection_id;
-			$previous = $previous_id === null ? null : (self::$connection_objects[$previous_id] ?? null);
-			self::setCurrentConnectionId(null);
-			try {
-				$callback();
-			} finally {
-				self::setCurrentConnectionId($previous !== null && self::isRegisteredConnection($previous)
-					? $previous->resourceId : null);
-			}
+			self::withoutConnectionContext($callback);
 		}, $periodic);
 	}
 
@@ -276,6 +324,9 @@ final class OWebsocket {
 
 		self::$connection_objects[$connection_id] = $connection;
 		self::debug(sprintf('Connection registered in memory: %s', strval($connection_id)));
+		self::emitLifecycle([new OWebsocketLifecycleNotification(
+			OWebsocketLifecycleEvent::ConnectionOpened, $connection_id, null, null, 'open'
+		)]);
 	}
 
 	/**
@@ -348,7 +399,7 @@ final class OWebsocket {
 		}
 		$connection = self::$connection_objects[$id] ?? null;
 		if ($connection !== null) {
-			self::removeConnectionObject($connection);
+			self::emitLifecycle(self::detachConnectionObject($connection, 'manual_remove'));
 		} else {
 			self::$current_connection_id = null;
 		}
@@ -362,18 +413,55 @@ final class OWebsocket {
 	 * @return bool Whether the socket was registered and removed.
 	 */
 	public static function removeConnectionObject(ConnectionInterface $connection): bool {
+		$events = self::detachConnectionObject($connection, 'transport_closed');
+		self::emitLifecycle($events);
+		return $events !== [];
+	}
+
+	/**
+	 * Commit removal and capture its events without invoking application code.
+	 * This allows a user-wide clear to remove every socket before publishing.
+	 * @param ConnectionInterface $connection Exact registered socket.
+	 * @param string $reason Stable removal reason.
+	 * @return list<OWebsocketLifecycleNotification> Ordered snapshots, empty for stale callbacks.
+	 */
+	private static function detachConnectionObject(ConnectionInterface $connection, string $reason): array {
 		if (!self::isRegisteredConnection($connection)) {
-			return false;
+			return [];
 		}
 		$id = self::$connections[$connection->resourceId]['id'];
 		$user_id = self::$connections[$id]['user_id'];
 		self::detachUserConnection($id, $user_id);
+		$count = $user_id === null ? null : self::userConnectionCount($user_id);
 		unset(self::$connections[$id], self::$connection_objects[$id]);
 		if (self::$current_connection_id === $id) {
 			self::$current_connection_id = null;
 		}
 		self::debug(sprintf('Connection removed from memory: %s', strval($id)));
-		return true;
+		$events = [];
+		if ($reason === 'transport_error') {
+			$events[] = new OWebsocketLifecycleNotification(
+				OWebsocketLifecycleEvent::ConnectionError, $id, $user_id, $count, $reason
+			);
+		}
+		if ($user_id !== null) {
+			$events[] = new OWebsocketLifecycleNotification(
+				OWebsocketLifecycleEvent::UserDisassociated, $id, $user_id, $count, $reason
+			);
+		}
+		$events[] = new OWebsocketLifecycleNotification(
+			OWebsocketLifecycleEvent::ConnectionClosed, $id, $user_id, $count, $reason
+		);
+		return $events;
+	}
+
+	/**
+	 * Count the live associations for a user, not independently validated sessions.
+	 * @param int|string $user_id User identifier.
+	 * @return int Number of registered connections associated with the user.
+	 */
+	private static function userConnectionCount(int|string $user_id): int {
+		return count(self::$users[$user_id]['connections'] ?? []);
 	}
 
 	/**
@@ -404,8 +492,13 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function closeConnectionObject(ConnectionInterface $connection): void {
-		if (self::removeConnectionObject($connection)) {
-			self::closeDetachedConnection($connection);
+		$events = self::detachConnectionObject($connection, 'transport_error');
+		if ($events !== []) {
+			try {
+				self::emitLifecycle($events);
+			} finally {
+				self::closeDetachedConnection($connection);
+			}
 		}
 	}
 
@@ -457,8 +550,15 @@ final class OWebsocket {
 		// Preserve the identifier already stored in the user index.
 		$id = self::$users[$id]['id'] ?? $id;
 		$previous_user_id = self::$connections[$current_connection_id]['user_id'];
+		$events = [];
 		if ($previous_user_id !== $id) {
 			self::detachUserConnection($current_connection_id, $previous_user_id);
+			if ($previous_user_id !== null) {
+				$events[] = new OWebsocketLifecycleNotification(
+					OWebsocketLifecycleEvent::UserDisassociated, $current_connection_id,
+					$previous_user_id, self::userConnectionCount($previous_user_id), 'identity_changed'
+				);
+			}
 		}
 
 		if (!array_key_exists($id, self::$users)) {
@@ -480,6 +580,13 @@ final class OWebsocket {
 
 		self::$connections[$current_connection_id]['user_id'] = $id;
 		self::debug(sprintf('Connection %s associated with user %s.', strval($current_connection_id), strval($id)));
+		if ($previous_user_id !== $id) {
+			$events[] = new OWebsocketLifecycleNotification(
+				OWebsocketLifecycleEvent::UserAssociated, $current_connection_id, $id,
+				self::userConnectionCount($id), $previous_user_id === null ? 'association' : 'identity_changed'
+			);
+			self::emitLifecycle($events);
+		}
 	}
 
 	/**
@@ -556,11 +663,24 @@ final class OWebsocket {
 				$connections[] = $connection;
 			}
 		}
+		$user_id = self::$users[$id]['id'];
+		$events = [];
 		foreach ($connections as $connection) {
-			self::removeConnectionObject($connection);
+			foreach (self::detachConnectionObject($connection, 'user_clear') as $event) {
+				$events[] = $event;
+			}
 		}
-		foreach ($connections as $connection) {
-			self::closeDetachedConnection($connection);
+		if ($events !== []) {
+			$events[] = new OWebsocketLifecycleNotification(
+				OWebsocketLifecycleEvent::UserRevoked, null, $user_id, 0, 'user_clear'
+			);
+		}
+		try {
+			self::emitLifecycle($events);
+		} finally {
+			foreach ($connections as $connection) {
+				self::closeDetachedConnection($connection);
+			}
 		}
 	}
 
@@ -834,7 +954,21 @@ final class OWebsocket {
 			$validated_user_id = $validated_user_data['id'];
 			unset($validated_user_data['id']);
 
+			// A lifecycle listener may synchronously remove or reassociate the socket.
+			$validated_connection_id = self::getCurrentConnectionId();
+			$validated_connection = $validated_connection_id === null ? null : (self::$connection_objects[$validated_connection_id] ?? null);
+			$expected_user_id = self::$users[$validated_user_id]['id'] ?? $validated_user_id;
 			self::setUserData($validated_user_id, $current_user_data['token'], $validated_user_data);
+			if ($validated_connection === null || !self::isRegisteredConnection($validated_connection)
+				|| self::getCurrentConnectionId() !== $validated_connection_id) {
+				return;
+			}
+			$associated = self::getUserData();
+			if (($associated['id'] ?? null) !== $expected_user_id
+				|| ($associated['token'] ?? null) !== $current_user_data['token']) {
+				self::send(self::getErrorJson(OWebsocketError::Unauthorized));
+				return;
+			}
 		}
 
 		try {

@@ -180,6 +180,38 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Production transport emits anonymous opens, distinct associations, and
+     * one logical close for an abrupt TCP disconnect; no callback leaks context.
+     * @return void
+     */
+    public function testLifecycleHooksWithRealConnections(): void {
+        $first = $this->client();
+        $second = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-a']));
+        $second->close();
+        $deadline = microtime(true) + 2.0;
+        do {
+            $response = $first->request('lifecycle-probe');
+            $events = $response['events'] ?? [];
+            if (count($events) >= 6) {
+                break;
+            }
+            usleep(10000);
+        } while (microtime(true) < $deadline);
+        self::assertSame(['connection_opened', 'connection_opened', 'user_associated', 'user_associated',
+            'user_disassociated', 'connection_closed'], array_column($events, 'event'));
+        self::assertSame([null, null, 7, 7, 7, 7], array_column($events, 'userId'));
+        self::assertSame([null, null, 1, 2, 1, 1], array_column($events, 'count'));
+        self::assertSame(['open', 'open', 'association', 'association', 'transport_closed', 'transport_closed'], array_column($events, 'reason'));
+        self::assertSame([null, null, null, null, null, null], array_column($events, 'context'));
+        $firstId = $events[0]['connectionId'];
+        $secondId = $events[1]['connectionId'];
+        self::assertNotSame($firstId, $secondId);
+        self::assertSame([$firstId, $secondId, $firstId, $secondId, $secondId, $secondId], array_column($events, 'connectionId'));
+    }
+
+    /**
      * A different path must not be upgraded; the configured route still works.
      * @return void
      */

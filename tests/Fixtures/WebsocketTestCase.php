@@ -53,6 +53,7 @@ abstract class WebsocketTestCase extends TestCase {
         $timer_property->getValue()?->detachLoop();
         $timer_property->setValue(null, null);
         foreach ([
+            'lifecycle_registry' => null,
             'validate_method' => null,
             'connections' => [],
             'connection_objects' => [],

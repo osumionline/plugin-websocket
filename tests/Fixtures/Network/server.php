@@ -3,6 +3,8 @@
 use Osumi\OsumiFramework\Core\OConfig;
 use Osumi\OsumiFramework\Plugins\OWebsocket;
 use Osumi\OsumiFramework\Plugins\OWebsocketAction;
+use Osumi\OsumiFramework\Plugins\OWebsocketLifecycleEvent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LifecycleProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ConnectionCountComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
@@ -27,6 +29,10 @@ try {
     OWebsocketAction::register('login', LoginComponent::class);
     OWebsocketAction::register('connection-count', ConnectionCountComponent::class);
     OWebsocketAction::register('timer-probe', TimerProbeComponent::class, true);
+    OWebsocketAction::register('lifecycle-probe', LifecycleProbeComponent::class, true);
+    foreach (OWebsocketLifecycleEvent::cases() as $event) {
+        OWebsocket::on($event, LifecycleProbeComponent::observe(...));
+    }
     OWebsocket::addTimer(0.001, static function (): void {
         TimerProbeComponent::$startup_runs++;
     });
