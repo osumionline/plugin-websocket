@@ -597,6 +597,96 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Accept exactly the configured payload size, then reject a larger frame.
+     * @return void
+     */
+    public function testMessageSizeBoundaryWithRealPeers(): void {
+        $this->server = new LocalServer('inbound-size');
+        $first = $this->client();
+        $second = $this->client();
+        $payload = str_pad('{"action":"counter","data":{}}', 256, ' ');
+        self::assertSame('ok', $first->rawRequest($payload)['status']);
+        $first->sendFrame(1, $payload . ' ');
+        self::assertSame(1009, $first->receiveCloseCode());
+        self::assertSame(['connections' => 1], $second->request('connection-count'));
+        self::assertSame('ok', $second->request('counter')['status']);
+    }
+
+    /**
+     * A native size guard rejects declared lengths before the full payload arrives.
+     * @return void
+     */
+    public function testDeclaredOversizedFrameDoesNotWaitForBody(): void {
+        $this->server = new LocalServer('inbound-size');
+        $client = $this->client();
+        // RFC6455 0.3.1 requires a small amount of data beyond the extended header.
+        $client->sendPartialFrame(70000, str_repeat('x', 140));
+        self::assertSame(1009, $client->receiveCloseCode());
+        self::assertSame(['connections' => 1], $this->client()->request('connection-count'));
+    }
+
+    /**
+     * Interleaved legal control frames do not count as data; cumulative fragments do.
+     * @return void
+     */
+    public function testFragmentedMessageSizeWithInterleavedPing(): void {
+        $this->server = new LocalServer('inbound-size');
+        $client = $this->client();
+        $payload = str_pad('{"action":"counter","data":{}}', 256, ' ');
+        $client->sendFrame(1, $payload, false);
+        self::assertSame(str_repeat('p', 125), $client->ping(str_repeat('p', 125)));
+        $client->sendFrame(0, '', true);
+        self::assertSame('ok', $client->receiveJson()['status']);
+        $client->sendFrames([[1, substr($payload, 0, 128), false], [0, substr($payload, 128) . ' ', true]]);
+        self::assertSame(1009, $client->receiveCloseCode());
+    }
+
+    /**
+     * Count messages before dispatch, including malformed JSON, and stop processing
+     * any remaining messages in the same transport chunk after a rate rejection.
+     * @return void
+     */
+    public function testMessageRateLimitsOnlyOffendingRealPeer(): void {
+        $this->server = new LocalServer('inbound-rate');
+        $first = $this->client();
+        $second = $this->client();
+        $first->sendFrames(array_fill(0, 5, [1, '{', true]));
+        for ($i = 0; $i < 3; $i++) {
+            self::assertSame(['status' => 'error', 'error' => 'invalid_json'], $first->receiveJson());
+        }
+        self::assertSame(1008, $first->receiveCloseCode());
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
+        self::assertSame(['connections' => 1], $second->request('connection-count'));
+        $events = array_values(array_filter($second->request('lifecycle-probe')['events'],
+            static fn (array $event): bool => $event['reason'] === 'message_rate_limit'));
+        self::assertSame(['connection_closed'], array_column($events, 'event'));
+    }
+
+    /**
+     * A burst of control frames also consumes capacity, even without JSON messages.
+     * @return void
+     */
+    public function testControlFrameRateWithRealPeer(): void {
+        $this->server = new LocalServer('inbound-frame-rate');
+        $client = $this->client();
+        $client->sendFrames([[10, 'a', true], [10, 'b', true], [10, 'c', true], [10, 'd', true]]);
+        self::assertSame(1008, $client->receiveCloseCode());
+        self::assertSame('ok', $this->client()->request('counter')['status']);
+    }
+
+    /**
+     * Repeated empty continuation frames cannot grow native message storage without bound.
+     * @return void
+     */
+    public function testEmptyFragmentLimitWithRealPeer(): void {
+        $this->server = new LocalServer('inbound-fragments');
+        $client = $this->client();
+        $client->sendFrames([[1, '', false], [0, '', false], [0, '', false], [0, '', true]]);
+        self::assertSame(1008, $client->receiveCloseCode());
+        self::assertSame('ok', $this->client()->request('counter')['status']);
+    }
+
+    /**
      * Verify rejection before a WebSocket upgrade is registered.
      * @return void
      */

@@ -4,7 +4,7 @@ namespace Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network;
 
 use RuntimeException;
 
-/** Minimal bounded test peer: local handshake and small, unfragmented frames only. */
+/** Minimal bounded test peer: local handshake and controlled masked frames. */
 final class LocalClient {
     /** @var resource|null */
     private mixed $stream = null;
@@ -157,18 +157,63 @@ final class LocalClient {
     }
 
     /**
-     * Send one masked client frame; only short payloads are needed by these tests.
+     * Send one bounded masked client frame, including continuation frames.
      * @param int $opcode Frame type.
-     * @param string $payload Short payload.
+     * @param string $payload Payload bytes.
+     * @param bool $final FIN flag.
      * @return void
      */
-    private function sendFrame(int $opcode, string $payload): void {
-        if (strlen($payload) > 125) {
-            throw new RuntimeException('Fixture supports only short outgoing payloads.');
+    public function sendFrame(int $opcode, string $payload, bool $final = true): void {
+        $this->sendFrames([[$opcode, $payload, $final]]);
+    }
+
+    /**
+     * Write several frames in one bounded transport write.
+     * @param list<array{int,string,bool}> $frames Frame descriptions.
+     * @return void
+     */
+    public function sendFrames(array $frames): void {
+        $wire = '';
+        foreach ($frames as [$opcode, $payload, $final]) {
+            if (strlen($payload) > 65535) {
+                throw new RuntimeException('Fixture frame too large.');
+            }
+            $wire .= self::maskedFrame($opcode, $final, strlen($payload), $payload);
         }
+        if (strlen($wire) > 131072) {
+            throw new RuntimeException('Fixture batch too large.');
+        }
+        self::writeAll($this->stream, $wire);
+    }
+
+    /**
+     * Send a declared large frame with only a short prefix of its body. The
+     * server must reject its declared length without waiting for the full body.
+     * @param int $declared Declared payload size (at most one MiB in this fixture).
+     * @param string $prefix Partial payload.
+     * @return void
+     */
+    public function sendPartialFrame(int $declared, string $prefix): void {
+        if ($declared <= strlen($prefix) || $declared > 1048576 || strlen($prefix) > 256) {
+            throw new RuntimeException('Invalid partial fixture frame.');
+        }
+        self::writeAll($this->stream, self::maskedFrame(1, true, $declared, $prefix));
+    }
+
+    /**
+     * Build a masked fixture frame or partial frame, with an RFC6455 length header.
+     * @param int $opcode Frame type.
+     * @param bool $final FIN flag.
+     * @param int $declared Declared payload size.
+     * @param string $payload Actual bytes to send.
+     * @return string Bounded encoded frame.
+     */
+    private static function maskedFrame(int $opcode, bool $final, int $declared, string $payload): string {
         $mask = random_bytes(4);
         $masked = $payload ^ substr(str_repeat($mask, (int) ceil(strlen($payload) / 4)), 0, strlen($payload));
-        self::writeAll($this->stream, chr(0x80 | $opcode) . chr(0x80 | strlen($payload)) . $mask . $masked);
+        $length = $declared <= 125 ? chr(0x80 | $declared)
+            : ($declared <= 65535 ? chr(0x80 | 126) . pack('n', $declared) : chr(0x80 | 127) . pack('NN', 0, $declared));
+        return chr(($final ? 0x80 : 0) | $opcode) . $length . $mask . $masked;
     }
 
     /**

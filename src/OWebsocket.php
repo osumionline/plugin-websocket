@@ -325,6 +325,7 @@ final class OWebsocket {
 		$heartbeat = OWebsocketHeartbeat::settings($config);
 		$origin_policy = OWebsocketOriginPolicy::fromConfig($config);
 		$limits = OWebsocketAdmission::settings($config);
+		$inbound_limits = OWebsocketInboundLimits::settings($config);
 
 		$host = self::DEFAULT_HOST;
 		if (array_key_exists('host', $config) && is_string($config['host']) && trim($config['host']) !== '') {
@@ -365,7 +366,7 @@ final class OWebsocket {
 		$loop = Loop::get();
 		$timers->attachLoop($loop);
 		try {
-			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout'], $origin_policy, $limits);
+			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout'], $origin_policy, $limits, $inbound_limits);
 			self::$server = $server;
 			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
 				$server->installSignals(static function (): void { self::stop(); });
@@ -632,6 +633,31 @@ final class OWebsocket {
 				self::emitLifecycle($events);
 			} finally {
 				self::closeDetachedConnection($connection);
+			}
+		}
+	}
+
+	/**
+	 * Retire a socket that exceeded an inbound limit, before hooks or protocol close.
+	 * @internal Inbound transport adapter API.
+	 * @param \Ratchet\WebSocket\WsConnection $connection Exact offending socket.
+	 * @param OWebsocketInboundViolation $violation Fixed policy violation.
+	 * @return void
+	 */
+	public static function rejectInboundConnection(\Ratchet\WebSocket\WsConnection $connection, OWebsocketInboundViolation $violation): void {
+		if ($violation->close_code === 0) {
+			return;
+		}
+		$events = self::detachConnectionObject($connection, $violation->reason);
+		if ($events !== []) {
+			try {
+				self::emitLifecycle($events);
+			} finally {
+				try {
+					$connection->close($violation->close_code);
+				} catch (Throwable) {
+					self::debug('Transport close failed after inbound limit.');
+				}
 			}
 		}
 	}

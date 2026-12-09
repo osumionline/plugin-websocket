@@ -80,6 +80,21 @@ try {
         }
         $config->setPluginConfig('websocket', $settings);
     }
+    if (in_array($mode, ['inbound-size', 'inbound-rate', 'inbound-frame-rate', 'inbound-fragments'], true)) {
+        $settings = $config->getPluginConfig('websocket');
+        $settings['max_messages_per_second'] = 0;
+        $settings['max_frames_per_second'] = 0;
+        if ($mode === 'inbound-size') {
+            $settings['max_message_bytes'] = 256;
+        } elseif ($mode === 'inbound-rate') {
+            $settings['max_messages_per_second'] = 3;
+        } elseif ($mode === 'inbound-frame-rate') {
+            $settings['max_frames_per_second'] = 3;
+        } else {
+            $settings['max_frames_per_message'] = 3;
+        }
+        $config->setPluginConfig('websocket', $settings);
+    }
     if ($mode === 'heartbeat') {
         $settings = $config->getPluginConfig('websocket');
         $settings['heartbeat_interval'] = 0.5;

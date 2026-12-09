@@ -222,4 +222,28 @@ final class OWebsocketAdmissionTest extends WebsocketTestCase {
         self::assertSame(0, $a);
         $first->close();
     }
+
+    /**
+     * A rejected upgraded transport retains its slot until the grace deadline closes it.
+     * @return void
+     */
+    public function testRejectedSocketGraceReleasesPhysicalQuota(): void {
+        $loop = new HeartbeatLoop();
+        $guard = new OWebsocketAdmission($loop, ['max_tcp_connections' => 1]);
+        $a = $b = 0;
+        $first = $this->peer($a);
+        $second = $this->peer($b);
+        $ws = $this->upgrade($guard, $first, $this->bind($guard, $first, 1));
+        $guard->validated($ws);
+        $guard->closeAfterGrace($ws);
+        self::assertFalse($guard->accept($second));
+        $loop->advance(0.5);
+        self::assertSame(0, $a);
+        $loop->advance(0.5);
+        self::assertSame(1, $a);
+        self::assertSame([], $loop->pending());
+        self::assertTrue($guard->accept($second));
+        $second->close();
+    }
+
 }

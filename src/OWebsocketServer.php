@@ -47,10 +47,11 @@ final class OWebsocketServer {
      * @param float $heartbeat_timeout Seconds allowed for a pong.
      * @param OWebsocketOriginPolicy|null $origin_policy Validated upgrade policy; null denies all origins.
      * @param array<string,mixed> $limits Admission configuration.
+     * @param array<string,mixed> $inbound_limits Inbound message configuration.
      * @throws InvalidArgumentException If listening or heartbeat configuration is invalid.
      * @return void
      */
-    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0, ?OWebsocketOriginPolicy $origin_policy = null, array $limits = []) {
+    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0, ?OWebsocketOriginPolicy $origin_policy = null, array $limits = [], array $inbound_limits = []) {
         if ($port < 0 || $port > 65535) {
             throw new InvalidArgumentException('WebSocket port must be between 0 and 65535.');
         }
@@ -60,7 +61,7 @@ final class OWebsocketServer {
         $this->peers = new SplObjectStorage();
         $this->heartbeat = new OWebsocketHeartbeat($loop, $heartbeat_interval, $heartbeat_timeout);
         $this->admission = new OWebsocketAdmission($loop, $limits);
-        $ws = new OWebsocketHeartbeatServer($this->heartbeat, $origin_policy ?? OWebsocketOriginPolicy::fromConfig([]), $this->admission);
+        $ws = new OWebsocketHeartbeatServer($this->heartbeat, $origin_policy ?? OWebsocketOriginPolicy::fromConfig([]), $this->admission, $inbound_limits);
         $routes = new RouteCollection();
         // Keep host/path/GET routing independent of the Origin upgrade policy.
         $routes->add('websocket', new Route($path, ['_controller' => $ws], [], [], $host, [], ['GET']));

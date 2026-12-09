@@ -158,6 +158,19 @@ final class OWebsocketAdmission {
     }
 
     /**
+     * Bound the physical lifetime of a rejected upgraded peer after its close frame.
+     * @param ConnectionInterface $ws Exact retired socket.
+     * @return void
+     */
+    public function closeAfterGrace(ConnectionInterface $ws): void {
+        $peer = $this->peerFor($ws);
+        if ($peer !== null && !$this->stopped) {
+            $this->cancel($peer);
+            $this->scheduleForceClose($peer);
+        }
+    }
+
+    /**
      * Stop admission and cancel deadlines without affecting other loop work.
      * @return void
      */

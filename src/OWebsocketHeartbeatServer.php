@@ -12,15 +12,21 @@ use Throwable;
 
 /** @internal Gate upgrades and observe pongs while leaving framing and negotiation to Ratchet. */
 final class OWebsocketHeartbeatServer extends WsServer {
+    private readonly OWebsocketHandler $handler;
+    private readonly array $inbound_limits;
+
     /**
      * Decorate the production handler with the heartbeat of this server run.
      * @param OWebsocketHeartbeat $heartbeat Heartbeat registry.
      * @param OWebsocketOriginPolicy $origin_policy Validated upgrade policy.
      * @param OWebsocketAdmission|null $admission Admission policy.
+     * @param array<string,mixed> $inbound_limits Inbound policy configuration.
      * @return void
      */
-    public function __construct(private readonly OWebsocketHeartbeat $heartbeat, private readonly OWebsocketOriginPolicy $origin_policy, private readonly ?OWebsocketAdmission $admission = null) {
-        parent::__construct(new OWebsocketHandler($heartbeat, $admission));
+    public function __construct(private readonly OWebsocketHeartbeat $heartbeat, private readonly OWebsocketOriginPolicy $origin_policy, private readonly ?OWebsocketAdmission $admission = null, array $inbound_limits = []) {
+        $this->inbound_limits = OWebsocketInboundLimits::settings($inbound_limits);
+        $this->handler = new OWebsocketHandler($heartbeat, $admission);
+        parent::__construct($this->handler);
     }
 
     /**
@@ -33,6 +39,25 @@ final class OWebsocketHeartbeatServer extends WsServer {
         if ($request !== null && $this->origin_policy->allows($request->getHeader('Origin'))) {
             if ($this->admission === null || $this->admission->allowsUpgrade($conn)) {
                 parent::onOpen($conn, $request);
+                if ($this->connections->contains($conn)) {
+                    $context = $this->connections[$conn];
+                    $ws = $context->connection;
+                    if (OWebsocket::isRegisteredConnection($ws) && !$conn->WebSocket->closing) {
+                        try {
+                            // Ratchet 0.4.4 exposes the ConnContext buffer but not its limits.
+                            // Replace only the unused parser; no network data has arrived yet.
+                            $context->buffer = new OWebsocketInboundBuffer(
+                                new OWebsocketInboundLimits($this->inbound_limits),
+                                static fn (): bool => OWebsocket::isRegisteredConnection($ws) && !$conn->WebSocket->closing,
+                                fn (string $message) => $this->handler->onMessage($ws, $message),
+                                fn (FrameInterface $frame) => $this->onControlFrame($frame, $ws)
+                            );
+                        } catch (Throwable) {
+                            OWebsocket::closeConnectionObject($ws);
+                            $this->admission?->closeAfterGrace($ws);
+                        }
+                    }
+                }
                 return;
             }
             $status = '503 Service Unavailable';
@@ -59,8 +84,24 @@ final class OWebsocketHeartbeatServer extends WsServer {
      * @return void
      */
     public function onMessage(ConnectionInterface $from, $msg): void {
-        if ($this->connections->contains($from)) {
+        if (!$this->connections->contains($from)) {
+            return;
+        }
+        $ws = $this->connections[$from]->connection;
+        if (!OWebsocket::isRegisteredConnection($ws) || $from->WebSocket->closing) {
+            return;
+        }
+        try {
             parent::onMessage($from, $msg);
+        } catch (OWebsocketInboundViolation $violation) {
+            if ($violation->close_code !== 0 && OWebsocket::isRegisteredConnection($ws)) {
+                OWebsocket::rejectInboundConnection($ws, $violation);
+                $this->admission?->closeAfterGrace($ws);
+            }
+        } catch (Throwable) {
+            // Parser or transport failures must not abort the shared event loop.
+            OWebsocket::closeConnectionObject($ws);
+            $this->admission?->closeAfterGrace($ws);
         }
     }
 
