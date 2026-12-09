@@ -324,6 +324,7 @@ final class OWebsocket {
 		$config = self::getPluginConfig();
 		$heartbeat = OWebsocketHeartbeat::settings($config);
 		$origin_policy = OWebsocketOriginPolicy::fromConfig($config);
+		$limits = OWebsocketAdmission::settings($config);
 
 		$host = self::DEFAULT_HOST;
 		if (array_key_exists('host', $config) && is_string($config['host']) && trim($config['host']) !== '') {
@@ -364,7 +365,7 @@ final class OWebsocket {
 		$loop = Loop::get();
 		$timers->attachLoop($loop);
 		try {
-			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout'], $origin_policy);
+			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout'], $origin_policy, $limits);
 			self::$server = $server;
 			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
 				$server->installSignals(static function (): void { self::stop(); });
@@ -609,6 +610,23 @@ final class OWebsocket {
 	 */
 	public static function timeoutConnectionObject(ConnectionInterface $connection): void {
 		$events = self::detachConnectionObject($connection, 'heartbeat_timeout');
+		if ($events !== []) {
+			try {
+				self::emitLifecycle($events);
+			} finally {
+				self::closeDetachedConnection($connection);
+			}
+		}
+	}
+
+	/**
+	 * Retire a socket that did not complete its initial credential validation.
+	 * @internal Admission adapter API.
+	 * @param ConnectionInterface $connection Exact expired socket.
+	 * @return void
+	 */
+	public static function authenticationTimeoutConnectionObject(ConnectionInterface $connection): void {
+		$events = self::detachConnectionObject($connection, 'authentication_timeout');
 		if ($events !== []) {
 			try {
 				self::emitLifecycle($events);
@@ -938,8 +956,12 @@ final class OWebsocket {
 			OWebsocketLifecycleEvent::UserAuthenticated, $id, $user_id,
 			self::userConnectionCount($user_id), 'authentication'
 		)]);
-		return self::hasCurrentRevision($socket, $revision) && !self::$stopping
+		$success = self::hasCurrentRevision($socket, $revision) && !self::$stopping
 			&& self::$validate_method === $validator;
+		if ($success) {
+			self::$server?->markValidated($socket);
+		}
+		return $success;
 	}
 
 	/**
@@ -999,6 +1021,7 @@ final class OWebsocket {
 		// The validator is authoritative: removed claims must not survive.
 		self::$connections[$id]['data'] = $validated;
 		self::$users[$entry['user_id']]['data'] = array_merge(self::$users[$entry['user_id']]['data'], $validated);
+		self::$server?->markValidated($socket);
 		return true;
 	}
 

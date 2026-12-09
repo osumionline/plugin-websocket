@@ -26,6 +26,7 @@ final class OWebsocketServer {
     private SocketServer $socket;
     private IoServer $server;
     private OWebsocketHeartbeat $heartbeat;
+    private OWebsocketAdmission $admission;
     /** @var SplObjectStorage<TcpConnection, null> */
     private SplObjectStorage $peers;
     /** @var array<int, Closure> */
@@ -45,10 +46,11 @@ final class OWebsocketServer {
      * @param float $heartbeat_interval Seconds until next ping; zero disables.
      * @param float $heartbeat_timeout Seconds allowed for a pong.
      * @param OWebsocketOriginPolicy|null $origin_policy Validated upgrade policy; null denies all origins.
+     * @param array<string,mixed> $limits Admission configuration.
      * @throws InvalidArgumentException If listening or heartbeat configuration is invalid.
      * @return void
      */
-    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0, ?OWebsocketOriginPolicy $origin_policy = null) {
+    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0, ?OWebsocketOriginPolicy $origin_policy = null, array $limits = []) {
         if ($port < 0 || $port > 65535) {
             throw new InvalidArgumentException('WebSocket port must be between 0 and 65535.');
         }
@@ -57,7 +59,8 @@ final class OWebsocketServer {
         }
         $this->peers = new SplObjectStorage();
         $this->heartbeat = new OWebsocketHeartbeat($loop, $heartbeat_interval, $heartbeat_timeout);
-        $ws = new OWebsocketHeartbeatServer($this->heartbeat, $origin_policy ?? OWebsocketOriginPolicy::fromConfig([]));
+        $this->admission = new OWebsocketAdmission($loop, $limits);
+        $ws = new OWebsocketHeartbeatServer($this->heartbeat, $origin_policy ?? OWebsocketOriginPolicy::fromConfig([]), $this->admission);
         $routes = new RouteCollection();
         // Keep host/path/GET routing independent of the Origin upgrade policy.
         $routes->add('websocket', new Route($path, ['_controller' => $ws], [], [], $host, [], ['GET']));
@@ -66,9 +69,8 @@ final class OWebsocketServer {
         $this->socket = new SocketServer($address . ':' . $port, [], $loop);
 
         try {
-            // Register before IoServer so even incomplete HTTP handshakes are tracked.
-            $this->socket->on('connection', $this->trackPeer(...));
-            $this->server = new IoServer($http, $this->socket, $loop);
+            // Admit raw peers before attaching the Ratchet HTTP parser.
+            $this->server = new OWebsocketIoServer($http, $this->socket, $loop, $this->admission, $this->trackPeer(...));
         } catch (Throwable $e) {
             $this->release();
             throw $e;
@@ -140,6 +142,7 @@ final class OWebsocketServer {
             $this->socket->close();
         }
         $this->heartbeat->stop();
+        $this->admission->stop();
     }
 
     /**
@@ -149,6 +152,16 @@ final class OWebsocketServer {
      */
     public function forgetHeartbeat(ConnectionInterface $peer): void {
         $this->heartbeat->forget($peer);
+        $this->admission->forgetSocket($peer);
+    }
+
+    /**
+     * Release the initial authentication deadline after successful validation.
+     * @param ConnectionInterface $peer Exact validated socket.
+     * @return void
+     */
+    public function markValidated(ConnectionInterface $peer): void {
+        $this->admission->validated($peer);
     }
 
     /**

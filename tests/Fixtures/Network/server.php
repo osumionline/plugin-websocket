@@ -66,6 +66,20 @@ try {
         }
         $config->setPluginConfig('websocket', $settings);
     }
+    if (in_array($mode, ['limit-tcp', 'limit-upgrade', 'limit-authentication'], true)) {
+        $settings = $config->getPluginConfig('websocket');
+        if ($mode === 'limit-tcp') {
+            $settings['max_tcp_connections'] = 1;
+            $settings['handshake_timeout'] = 0.8;
+        } elseif ($mode === 'limit-upgrade') {
+            $settings['max_connections'] = 2;
+            $settings['max_unauthenticated_connections'] = 1;
+            $settings['authentication_timeout'] = 0;
+        } else {
+            $settings['authentication_timeout'] = 1.2;
+        }
+        $config->setPluginConfig('websocket', $settings);
+    }
     if ($mode === 'heartbeat') {
         $settings = $config->getPluginConfig('websocket');
         $settings['heartbeat_interval'] = 0.5;

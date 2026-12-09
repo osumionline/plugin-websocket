@@ -11,9 +11,10 @@ final class OWebsocketHandler implements MessageComponentInterface {
     /**
      * Attach optional protocol heartbeat monitoring to this handler.
      * @param OWebsocketHeartbeat|null $heartbeat Heartbeat for the current server run.
+     * @param OWebsocketAdmission|null $admission Admission registry for the current run.
      * @return void
      */
-    public function __construct(private readonly ?OWebsocketHeartbeat $heartbeat = null) {}
+    public function __construct(private readonly ?OWebsocketHeartbeat $heartbeat = null, private readonly ?OWebsocketAdmission $admission = null) {}
 
     /**
      * Register an opened WebSocket connection.
@@ -22,6 +23,10 @@ final class OWebsocketHandler implements MessageComponentInterface {
      * @return void
      */
     public function onOpen(ConnectionInterface $conn): void {
+        if ($this->admission !== null && !$this->admission->upgraded($conn)) {
+            $conn->close();
+            return;
+        }
         OWebsocket::addConnection($conn);
         $this->heartbeat?->track($conn);
     }

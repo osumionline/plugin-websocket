@@ -16,10 +16,11 @@ final class OWebsocketHeartbeatServer extends WsServer {
      * Decorate the production handler with the heartbeat of this server run.
      * @param OWebsocketHeartbeat $heartbeat Heartbeat registry.
      * @param OWebsocketOriginPolicy $origin_policy Validated upgrade policy.
+     * @param OWebsocketAdmission|null $admission Admission policy.
      * @return void
      */
-    public function __construct(private readonly OWebsocketHeartbeat $heartbeat, private readonly OWebsocketOriginPolicy $origin_policy) {
-        parent::__construct(new OWebsocketHandler($heartbeat));
+    public function __construct(private readonly OWebsocketHeartbeat $heartbeat, private readonly OWebsocketOriginPolicy $origin_policy, private readonly ?OWebsocketAdmission $admission = null) {
+        parent::__construct(new OWebsocketHandler($heartbeat, $admission));
     }
 
     /**
@@ -30,11 +31,16 @@ final class OWebsocketHeartbeatServer extends WsServer {
      */
     public function onOpen(ConnectionInterface $conn, ?RequestInterface $request = null): void {
         if ($request !== null && $this->origin_policy->allows($request->getHeader('Origin'))) {
-            parent::onOpen($conn, $request);
-            return;
+            if ($this->admission === null || $this->admission->allowsUpgrade($conn)) {
+                parent::onOpen($conn, $request);
+                return;
+            }
+            $status = '503 Service Unavailable';
+        } else {
+            $status = '403 Forbidden';
         }
         try {
-            $conn->send("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+            $conn->send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
         } catch (Throwable) {
             // No request contents or credentials are logged on rejection.
         } finally {

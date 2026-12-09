@@ -529,6 +529,90 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * A silent raw peer occupies TCP capacity but is removed on handshake timeout.
+     * @return void
+     */
+    public function testTcpLimitAndHandshakeTimeoutWithRealPeers(): void {
+        $this->server = new LocalServer('limit-tcp');
+        $first = $this->server->connect();
+        $second = $this->server->connect();
+        try {
+            self::assertSame('', fread($second, 1));
+            self::assertTrue(feof($second));
+            self::assertSame('', fread($first, 1));
+            self::assertTrue(feof($first));
+        } finally {
+            fclose($second);
+            fclose($first);
+        }
+        $client = $this->client();
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
+    }
+
+    /**
+     * Anonymous capacity becomes available after successful login; the total
+     * upgraded quota still applies independently.
+     * @return void
+     */
+    public function testUpgradeQuotasWithRealPeers(): void {
+        $this->server = new LocalServer('limit-upgrade');
+        $first = $this->client();
+        $this->assertUpgradeCapacityRejected();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        $second = $this->client();
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
+        $this->assertUpgradeCapacityRejected();
+        self::assertSame(['connections' => 2], $first->request('connection-count'));
+        $events = $first->request('lifecycle-probe')['events'];
+        self::assertSame(2, count(array_filter($events, static fn (array $event): bool => $event['event'] === 'connection_opened')));
+        $second->close();
+        $deadline = microtime(true) + 1.0;
+        do {
+            $count = $first->request('connection-count');
+            if ($count === ['connections' => 1]) {
+                break;
+            }
+            usleep(10000);
+        } while (microtime(true) < $deadline);
+        self::assertSame(['connections' => 1], $count);
+        $third = $this->client();
+        self::assertSame(['connections' => 2], $third->request('connection-count'));
+    }
+
+    /**
+     * Only successful initial validation cancels the authentication timeout.
+     * @return void
+     */
+    public function testAuthenticationTimeoutWithRealPeers(): void {
+        $this->server = new LocalServer('limit-authentication');
+        $first = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        $second = $this->client();
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'], $second->request('login', ['token' => 'invalid']));
+        self::assertSame(1000, $second->receiveCloseCode());
+        self::assertSame(['connections' => 1], $first->request('connection-count'));
+        $events = $first->request('lifecycle-probe')['events'];
+        $expired = array_values(array_filter($events, static fn (array $event): bool => $event['reason'] === 'authentication_timeout'));
+        self::assertSame(['connection_closed'], array_column($expired, 'event'));
+    }
+
+    /**
+     * Verify rejection before a WebSocket upgrade is registered.
+     * @return void
+     */
+    private function assertUpgradeCapacityRejected(): void {
+        $stream = $this->server->connect();
+        try {
+            LocalClient::writeHandshake($stream, $this->server->port);
+            $status = fgets($stream, 1024);
+            self::assertIsString($status, $this->server->output());
+            self::assertMatchesRegularExpression('/^HTTP\/1\.[01] 503\b/', $status);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /**
      * A different path must not be upgraded; the configured route still works.
      * @return void
      */
