@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<files version="1">
+ <file path="vendor/ratchet/rfc6455/src/Messaging/Frame.php">
+  <line number="76" hash="85ce90d158408c130a9274fe70557b817da65664">
+   <issue><![CDATA[Ratchet\RFC6455\Messaging\Frame::__construct(): Implicitly marking parameter $ufExceptionFactory as nullable is deprecated, the explicit nullable type must be used instead]]></issue>
+  </line>
+ </file>
+</files>

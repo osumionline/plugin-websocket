@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit bootstrap="vendor/autoload.php"
          colors="true"
-         cacheDirectory=".phpunit.cache">
+         cacheDirectory=".phpunit.cache"
+         displayDetailsOnAllIssues="true">
   <testsuites>
     <testsuite name="Unit">
       <directory>tests/Unit</directory>
@@ -10,4 +11,10 @@
       <directory>tests/Integration</directory>
     </testsuite>
   </testsuites>
+  <source baseline="phpunit-baseline.xml">
+    <include>
+      <directory suffix=".php">src</directory>
+      <directory suffix=".php">tests</directory>
+    </include>
+  </source>
 </phpunit>
