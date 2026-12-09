@@ -17,6 +17,16 @@ final class TimerProbeComponent {
      * @return string JSON acknowledgement.
      */
     public function render(ORequest $request): string {
+        if ($request->getParam('shutdown') === true) {
+            self::$stop_timer_id = OWebsocket::addPeriodicTimer(60.0, static function (): void {});
+            OWebsocket::addTimer(0.1, static function (): void {
+                if (!OWebsocket::isRunning() || !OWebsocket::stop() || OWebsocket::stop()) {
+                    throw new \RuntimeException('Unexpected public shutdown state.');
+                }
+                fwrite(STDOUT, "FIXTURE_STOP_REQUESTED\n");
+            });
+            return '{"status":"ok"}';
+        }
         if ($request->getParam('stop') === true) {
             // Keep a timer outstanding when the fixture stops the shared loop.
             self::$stop_timer_id = OWebsocket::addPeriodicTimer(60.0, static function (): void {});

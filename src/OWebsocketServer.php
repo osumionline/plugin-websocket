@@ -2,27 +2,41 @@
 
 namespace Osumi\OsumiFramework\Plugins;
 
+use Closure;
 use InvalidArgumentException;
 use Ratchet\Http\HttpServer;
 use Ratchet\Http\Router;
 use Ratchet\Server\IoServer;
 use Ratchet\WebSocket\WsServer;
 use React\EventLoop\LoopInterface;
+use React\EventLoop\TimerInterface;
+use React\Socket\ConnectionInterface as TcpConnection;
 use React\Socket\SocketServer;
+use SplObjectStorage;
 use Symfony\Component\Routing\Matcher\UrlMatcher;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
+use Throwable;
 
-/** Internal composition of the WebSocket server; the public facade is OWebsocket. */
+/** @internal Owns the transport resources of one server run. */
 final class OWebsocketServer {
+    private const SHUTDOWN_GRACE_SECONDS = 1.0;
+
     private SocketServer $socket;
     private IoServer $server;
+    private OWebsocketKeepAliveLoop $keepalive;
+    /** @var SplObjectStorage<TcpConnection, null> */
+    private SplObjectStorage $peers;
+    /** @var array<int, Closure> */
+    private array $signals = [];
+    private ?TimerInterface $shutdown_timer = null;
+    private bool $accepting = true;
+    private bool $draining = false;
 
     /**
      * Build the HTTP router, WebSocket handler and TCP listener on one event loop.
      * The host is the HTTP routing host, not the bind address.
-     *
      * @param string $host HTTP host accepted by the route.
      * @param int $port TCP port; zero requests an ephemeral port.
      * @param string $path WebSocket endpoint path.
@@ -31,35 +45,52 @@ final class OWebsocketServer {
      * @throws InvalidArgumentException If the port or bind address is invalid.
      * @return void
      */
-    public function __construct(string $host, int $port, string $path, string $bind_address, LoopInterface $loop) {
+    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop) {
         if ($port < 0 || $port > 65535) {
             throw new InvalidArgumentException('WebSocket port must be between 0 and 65535.');
         }
         if (filter_var($bind_address, FILTER_VALIDATE_IP) === false) {
             throw new InvalidArgumentException('WebSocket bind_address must be an IPv4 or IPv6 address.');
         }
-
+        $this->peers = new SplObjectStorage();
+        $this->keepalive = new OWebsocketKeepAliveLoop($loop);
         $ws = new WsServer(new OWebsocketHandler());
         $routes = new RouteCollection();
-        // Preserve the host/path/GET routing of Ratchet App. Origin policy is addressed in hito 4.
+        // Preserve host/path/GET routing. Origin policy is addressed in hito 4.
         $routes->add('websocket', new Route($path, ['_controller' => $ws], [], [], $host, [], ['GET']));
         $http = new HttpServer(new Router(new UrlMatcher($routes, new RequestContext())));
         $address = str_contains($bind_address, ':') ? '[' . $bind_address . ']' : $bind_address;
         $this->socket = new SocketServer($address . ':' . $port, [], $loop);
 
         try {
+            // Register before IoServer so even incomplete HTTP handshakes are tracked.
+            $this->socket->on('connection', $this->trackPeer(...));
             $this->server = new IoServer($http, $this->socket, $loop);
-            // Preserve Ratchet App's protocol keepalive; configurable heartbeat follows in hito 3.
-            $ws->enableKeepAlive($loop, 30);
-        } catch (\Throwable $e) {
-            $this->socket->close();
+            // Ratchet does not return the timer handle; the adapter retains it.
+            $ws->enableKeepAlive($this->keepalive, 30);
+        } catch (Throwable $e) {
+            $this->release();
             throw $e;
         }
     }
 
     /**
+     * Track a raw TCP connection until it closes, regardless of upgrade status.
+     * @param TcpConnection $peer TCP transport.
+     * @return void
+     */
+    private function trackPeer(TcpConnection $peer): void {
+        $this->peers[$peer] = null;
+        $peer->on('close', function () use ($peer): void {
+            unset($this->peers[$peer]);
+            if ($this->draining && count($this->peers) === 0) {
+                $this->loop->stop();
+            }
+        });
+    }
+
+    /**
      * Return the actual bound TCP address, including an assigned ephemeral port.
-     *
      * @return string|null Listening address, or null if no longer listening.
      */
     public function getAddress(): ?string {
@@ -67,16 +98,131 @@ final class OWebsocketServer {
     }
 
     /**
-     * Run the shared loop and release the listening socket when it returns.
-     * Full connection and timer shutdown is implemented in a later block.
-     *
+     * Install optional CLI signal listeners when the platform and loop support them.
+     * @param callable(): void $callback Stop request callback.
+     * @return void
+     */
+    public function installSignals(callable $callback): void {
+        if (PHP_SAPI !== 'cli' || PHP_OS_FAMILY === 'Windows' || !function_exists('pcntl_signal') || !defined('SIGTERM') || !defined('SIGINT')) {
+            return;
+        }
+        try {
+            foreach ([SIGTERM, SIGINT] as $signal) {
+                $listener = static function () use ($callback): void { $callback(); };
+                $this->loop->addSignal($signal, $listener);
+                $this->signals[$signal] = $listener;
+            }
+        } catch (\BadMethodCallException) {
+            // Some event-loop implementations do not support signal handling.
+            $this->removeSignals();
+        }
+    }
+
+    /**
+     * Remove only signal listeners installed by this server.
+     * @return void
+     */
+    private function removeSignals(): void {
+        foreach ($this->signals as $signal => $listener) {
+            $this->loop->removeSignal($signal, $listener);
+        }
+        $this->signals = [];
+    }
+
+    /**
+     * Stop accepting new peers and stop the internal keepalive timer.
+     * @return void
+     */
+    public function stopAccepting(): void {
+        if ($this->accepting) {
+            $this->accepting = false;
+            $this->socket->close();
+        }
+        $this->keepalive->cancelAll();
+    }
+
+    /**
+     * Drain pending TCP writes after WebSocket close requests. Force-close after
+     * a bounded grace period, including clients that never upgraded to WebSocket.
+     * @return void
+     */
+    public function drainAndStop(): void {
+        if ($this->draining) {
+            return;
+        }
+        $this->draining = true;
+        foreach (iterator_to_array($this->peers, false) as $peer) {
+            try {
+                $peer->end();
+            } catch (Throwable) {
+                $this->forceClose($peer);
+            }
+        }
+        if (count($this->peers) === 0) {
+            $this->loop->stop();
+            return;
+        }
+        $this->shutdown_timer = $this->loop->addTimer(self::SHUTDOWN_GRACE_SECONDS, function (): void {
+            $this->shutdown_timer = null;
+            $this->closePeers();
+            $this->loop->stop();
+        });
+    }
+
+    /**
+     * Run the shared loop. The facade owns shutdown in its finally block.
      * @return void
      */
     public function run(): void {
+        $this->server->run();
+    }
+
+    /**
+     * Release owned resources after normal stop, external loop stop or failure.
+     * Does not cancel unrelated timers or listeners on the shared loop.
+     * @return void
+     */
+    public function release(): void {
         try {
-            $this->server->run();
+            $this->stopAccepting();
         } finally {
-            $this->socket->close();
+            try {
+                if ($this->shutdown_timer !== null) {
+                    $this->loop->cancelTimer($this->shutdown_timer);
+                    $this->shutdown_timer = null;
+                }
+                $this->removeSignals();
+            } finally {
+                $this->closePeers();
+            }
+        }
+    }
+
+    /**
+     * Force-close a peer without preventing cleanup of other transports.
+     * @param TcpConnection $peer TCP transport.
+     * @return void
+     */
+    private function forceClose(TcpConnection $peer): void {
+        unset($this->peers[$peer]);
+        try {
+            $peer->close();
+        } catch (Throwable) {
+            try {
+                error_log('[OWebsocket] TCP transport close failed during shutdown.');
+            } catch (Throwable) {
+                // No safe fallback channel is guaranteed.
+            }
+        }
+    }
+
+    /**
+     * Force-close remaining TCP connections using a stable snapshot.
+     * @return void
+     */
+    private function closePeers(): void {
+        foreach (iterator_to_array($this->peers, false) as $peer) {
+            $this->forceClose($peer);
         }
     }
 }

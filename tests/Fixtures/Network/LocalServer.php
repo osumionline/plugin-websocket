@@ -18,9 +18,10 @@ final class LocalServer {
 
     /**
      * Start a server subprocess; ensure cleanup if startup fails.
+     * @param string $mode Fixture mode: single, restart or failed-start.
      * @return void
      */
-    public function __construct() {
+    public function __construct(string $mode = 'single') {
         $this->root = sys_get_temp_dir() . '/ofw-ws-network-' . bin2hex(random_bytes(12));
         $this->log = $this->root . '/process.log';
         if (!mkdir($this->root, 0700, true)) {
@@ -28,7 +29,7 @@ final class LocalServer {
         }
         try {
             $this->process = proc_open(
-                [PHP_BINARY, __DIR__ . '/server.php', $this->root],
+                [PHP_BINARY, __DIR__ . '/server.php', $this->root, $mode],
                 [0 => ['pipe', 'r'], 1 => ['file', $this->log, 'w'], 2 => ['redirect', 1]],
                 $pipes,
                 null,
@@ -39,25 +40,44 @@ final class LocalServer {
                 throw new RuntimeException('Cannot start PHP fixture.');
             }
             fclose($pipes[0]);
-            $deadline = microtime(true) + 5.0;
-            do {
-                $output = $this->output();
-                if (preg_match('/^\[OWebsocket\] Listening on: tcp:\/\/127\.0\.0\.1:(\d+)\r?$/m', $output, $matches) === 1) {
-                    $this->port = (int) $matches[1];
-                    if ($this->port > 0) {
-                        return;
-                    }
-                }
-                if (!$this->running()) {
-                    throw new RuntimeException('Server exited during startup: ' . $output);
-                }
-                usleep(10000);
-            } while (microtime(true) < $deadline);
-            throw new RuntimeException('Server startup timed out: ' . $this->output());
+            $this->waitForRun(1);
         } catch (\Throwable $e) {
             $this->stop();
             throw $e;
         }
+    }
+
+    /**
+     * Wait for the indicated run to report its listening port.
+     * @param int $run One-based run number.
+     * @return void
+     */
+    public function waitForRun(int $run): void {
+        $deadline = microtime(true) + 5.0;
+        do {
+            $output = $this->output();
+            preg_match_all('/^\[OWebsocket\] Listening on: tcp:\/\/127\.0\.0\.1:(\d+)\r?$/m', $output, $matches);
+            if (isset($matches[1][$run - 1])) {
+                $this->port = (int) $matches[1][$run - 1];
+                if ($this->port > 0) {
+                    return;
+                }
+            }
+            if (!$this->running()) {
+                throw new RuntimeException('Server exited during startup: ' . $output);
+            }
+            usleep(10000);
+        } while (microtime(true) < $deadline);
+        throw new RuntimeException('Server startup timed out: ' . $this->output());
+    }
+
+    /**
+     * Deliver a POSIX signal to the owned fixture process.
+     * @param int $signal Signal number.
+     * @return bool Whether the signal request succeeded.
+     */
+    public function signal(int $signal): bool {
+        return $this->running() && proc_terminate($this->process, $signal);
     }
 
     /**

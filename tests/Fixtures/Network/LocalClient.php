@@ -107,6 +107,18 @@ final class LocalClient {
     }
 
     /**
+     * Read a WebSocket close frame without sending another application request.
+     * @return int Close status code.
+     */
+    public function receiveCloseCode(): int {
+        [$opcode, $payload] = $this->readFrame();
+        if ($opcode !== 8 || strlen($payload) < 2) {
+            throw new RuntimeException('Expected a close frame with status code.');
+        }
+        return unpack('ncode', substr($payload, 0, 2))['code'];
+    }
+
+    /**
      * Abruptly close this test TCP connection, without a WebSocket close frame.
      * @return void
      */

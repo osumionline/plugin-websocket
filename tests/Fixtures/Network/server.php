@@ -42,17 +42,75 @@ try {
         default => null,
     });
 
-    // Actual public server; a bounded fixture watchdog runs on the same ReactPHP loop.
+    // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
-    $loop->addTimer(15, static function () use ($loop): void {
-        $loop->stop();
-    });
-    OWebsocket::start();
-    if (TimerProbeComponent::$stop_timer_id !== null) {
-        if (OWebsocket::hasTimer(TimerProbeComponent::$stop_timer_id)) {
-            throw new RuntimeException('Application timer leaked after start() returned.');
+    $mode = $argv[2] ?? 'single';
+    if ($mode === 'failed-start') {
+        $blocker = null;
+        try {
+            $settings = $config->getPluginConfig('websocket');
+            // Avoid Windows-specific port reuse semantics in this fixture.
+            if (PHP_OS_FAMILY === 'Windows') {
+                $settings['port'] = -1;
+            } else {
+                $blocker = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+                if (!is_resource($blocker)) {
+                    throw new RuntimeException('Cannot create bind-failure fixture.');
+                }
+                $settings['port'] = (int) substr(strrchr(stream_socket_get_name($blocker, false), ':'), 1);
+            }
+            $config->setPluginConfig('websocket', $settings);
+            $pending = OWebsocket::addPeriodicTimer(60, static function (): void {});
+            $failed = false;
+            $guard = $loop->addTimer(1.0, static function () use ($loop): void { $loop->stop(); });
+            try {
+                OWebsocket::start();
+            } catch (RuntimeException | InvalidArgumentException) {
+                $failed = true;
+            } finally {
+                $loop->cancelTimer($guard);
+            }
+            if (!$failed || OWebsocket::isRunning() || OWebsocket::hasTimer($pending)) {
+                throw new RuntimeException('Failed start left a running server or timer.');
+            }
+            $settings['port'] = 0;
+            $config->setPluginConfig('websocket', $settings);
+            fwrite(STDOUT, "FIXTURE_START_FAILURE_CLEARED\n");
+        } finally {
+            if (is_resource($blocker)) {
+                fclose($blocker);
+            }
         }
-        fwrite(STDOUT, "FIXTURE_TIMERS_CLEARED\n");
+    }
+    $runs = $mode === 'restart' ? 2 : 1;
+    for ($run = 1; $run <= $runs; $run++) {
+        $watchdog = $loop->addTimer(15, static function () use ($loop): void {
+            $loop->stop();
+        });
+        try {
+            OWebsocket::start();
+        } finally {
+            $loop->cancelTimer($watchdog);
+        }
+        if (TimerProbeComponent::$stop_timer_id !== null) {
+            if (OWebsocket::hasTimer(TimerProbeComponent::$stop_timer_id)) {
+                throw new RuntimeException('Application timer leaked after start() returned.');
+            }
+            fwrite(STDOUT, "FIXTURE_TIMERS_CLEARED\n");
+        }
+        $state = json_decode(OWebsocket::getDebugInfo(), true, 512, JSON_THROW_ON_ERROR);
+        if (OWebsocket::isRunning() || OWebsocket::stop() || OWebsocket::getCurrentConnectionId() !== null ||
+            $state['connections'] !== [] || $state['users'] !== []) {
+            throw new RuntimeException('Server state leaked after start() returned.');
+        }
+        fwrite(STDOUT, "FIXTURE_STATE_CLEARED $run\n");
+        $shutdownEvents = array_values(array_filter(LifecycleProbeComponent::$events,
+            static fn (array $event): bool => $event['reason'] === 'server_stop'));
+        fwrite(STDOUT, 'FIXTURE_SHUTDOWN_EVENTS ' . json_encode($shutdownEvents, JSON_THROW_ON_ERROR) . "\n");
+        // No watchdog or other external work remains. The loop must return
+        // naturally: a leaked keepalive, TCP peer or signal listener prevents it.
+        $loop->run();
+        fwrite(STDOUT, "FIXTURE_LOOP_EMPTY $run\n");
     }
 } catch (Throwable $e) {
     fwrite(STDERR, 'FIXTURE_EXCEPTION ' . get_class($e) . ': ' . $e->getMessage() . PHP_EOL);

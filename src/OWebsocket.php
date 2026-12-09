@@ -82,6 +82,68 @@ final class OWebsocket {
 	/** @var OWebsocketLifecycleRegistry|null Application lifecycle listeners. */
 	private static ?OWebsocketLifecycleRegistry $lifecycle_registry = null;
 
+	/** @var OWebsocketServer|null Transport of the current run. */
+	private static ?OWebsocketServer $server = null;
+
+	/** @var bool Whether shutdown has been requested or is in progress. */
+	private static bool $stopping = false;
+
+	/**
+	 * Check whether a server run is active, including its shutdown phase.
+	 * @return bool Whether start() owns a running server.
+	 */
+	public static function isRunning(): bool {
+		return self::$server !== null;
+	}
+
+	/**
+	 * Request an orderly stop on the server loop. The current synchronous callback
+	 * is not interrupted. start() returns after pending writes drain or time out.
+	 * @return bool Whether this call initiated shutdown.
+	 */
+	public static function stop(): bool {
+		$server = self::$server;
+		if ($server === null || self::$stopping) {
+			return false;
+		}
+		self::$stopping = true;
+		try {
+			$server->stopAccepting();
+			self::$timer_registry?->detachLoop();
+			self::closeAllConnections();
+		} finally {
+			$server->drainAndStop();
+		}
+		return true;
+	}
+
+	/**
+	 * Remove every registered socket before publishing shutdown notifications.
+	 * The server stops admitting new connections before this method is called.
+	 * @return void
+	 */
+	private static function closeAllConnections(): void {
+		$connections = array_values(self::$connection_objects);
+		$events = [];
+		foreach ($connections as $connection) {
+			foreach (self::detachConnectionObject($connection, 'server_stop') as $event) {
+				$events[] = $event;
+			}
+		}
+		self::$connections = [];
+		self::$connection_objects = [];
+		self::$users = [];
+		self::$current_connection_id = null;
+		try {
+			self::emitLifecycle($events);
+		} finally {
+			foreach ($connections as $connection) {
+				self::closeDetachedConnection($connection);
+			}
+		}
+	}
+
+
 	/**
 	 * Register a synchronous listener for a lifecycle transition. Listeners run
 	 * without an implicit connection and receive a credential-free snapshot.
@@ -201,6 +263,9 @@ final class OWebsocket {
 	 * @return int Timer identifier.
 	 */
 	private static function registerTimer(float $interval, callable $callback, bool $periodic): int {
+		if (self::$stopping) {
+			throw new RuntimeException('Cannot register a timer during WebSocket shutdown.');
+		}
 		return self::timerRegistry()->add($interval, static function () use ($callback): void {
 			self::withoutConnectionContext($callback);
 		}, $periodic);
@@ -248,7 +313,7 @@ final class OWebsocket {
 	 */
 	public static function start(): void {
 		$timers = self::timerRegistry();
-		if ($timers->isActive()) {
+		if (self::isRunning() || self::$stopping || $timers->isActive()) {
 			throw new RuntimeException('WebSocket server is already running.');
 		}
 		$config = self::getPluginConfig();
@@ -292,11 +357,28 @@ final class OWebsocket {
 		$timers->attachLoop($loop);
 		try {
 			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop);
+			self::$server = $server;
+			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
+				$server->installSignals(static function (): void { self::stop(); });
+			}
 			self::debug(sprintf('Listening on: %s', $server->getAddress()));
 			self::debug('WebSocket server is running.');
 			$server->run();
 		} finally {
-			$timers->detachLoop();
+			self::$stopping = true;
+			try {
+				self::$server?->stopAccepting();
+				$timers->detachLoop();
+				self::closeAllConnections();
+			} finally {
+				try {
+					self::$server?->release();
+				} finally {
+					self::$server = null;
+					self::$stopping = false;
+					self::$current_connection_id = null;
+				}
+			}
 		}
 	}
 
@@ -308,6 +390,10 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function addConnection(ConnectionInterface $connection): void {
+		if (self::$stopping) {
+			self::closeDetachedConnection($connection);
+			return;
+		}
 		$connection_id = $connection->resourceId;
 		$registered = self::$connection_objects[$connection_id] ?? null;
 		if ($registered === $connection) {

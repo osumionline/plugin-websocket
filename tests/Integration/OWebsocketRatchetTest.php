@@ -168,7 +168,7 @@ final class OWebsocketRatchetTest extends TestCase {
 
     /**
      * Returning from production start() cancels application-owned timers.
-     * The fixture stops ReactPHP directly; graceful stop follows in block 2.5.
+     * The fixture stops ReactPHP directly to exercise the fallback cleanup path.
      * @return void
      */
     public function testStartReturnCancelsApplicationTimers(): void {
@@ -177,6 +177,7 @@ final class OWebsocketRatchetTest extends TestCase {
         self::assertSame(['status' => 'ok'], $client->request('timer-probe', ['stop' => true]));
         self::assertSame(0, $this->server->awaitExit(), $this->server->output());
         self::assertStringContainsString('FIXTURE_TIMERS_CLEARED', $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
     }
 
     /**
@@ -209,6 +210,98 @@ final class OWebsocketRatchetTest extends TestCase {
         $secondId = $events[1]['connectionId'];
         self::assertNotSame($firstId, $secondId);
         self::assertSame([$firstId, $secondId, $firstId, $secondId, $secondId, $secondId], array_column($events, 'connectionId'));
+    }
+
+    /**
+     * Public stop closes authenticated and anonymous WebSockets and a TCP peer
+     * that has not upgraded. All associated state and owned loop work is freed.
+     * @return void
+     */
+    public function testPublicStopClosesAllPeersAndFreesLoop(): void {
+        $first = $this->client();
+        $second = $this->client();
+        $raw = $this->server->connect();
+        try {
+            self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+            self::assertSame(['status' => 'ok'], $first->request('timer-probe', ['shutdown' => true]));
+            self::assertSame(1000, $first->receiveCloseCode());
+            self::assertSame(1000, $second->receiveCloseCode());
+            self::assertSame('', fread($raw, 1));
+            self::assertTrue(feof($raw));
+            self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+            $output = $this->server->output();
+            self::assertStringContainsString('FIXTURE_STOP_REQUESTED', $output);
+            self::assertStringContainsString('FIXTURE_TIMERS_CLEARED', $output);
+            self::assertStringContainsString('FIXTURE_STATE_CLEARED 1', $output);
+            self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $output);
+            self::assertSame(1, preg_match('/^FIXTURE_SHUTDOWN_EVENTS (.+)$/m', $output, $matches));
+            $events = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(['user_disassociated', 'connection_closed', 'connection_closed'], array_column($events, 'event'));
+            self::assertSame([7, 7, null], array_column($events, 'userId'));
+            self::assertSame([0, 0, null], array_column($events, 'count'));
+            self::assertSame([null, null, null], array_column($events, 'context'));
+        } finally {
+            fclose($raw);
+        }
+    }
+
+    /**
+     * A second start in the same child preserves actions and listeners, but not
+     * the previous run's sessions, connections or application timers.
+     * @return void
+     */
+    public function testServerRestartsInSameProcess(): void {
+        $this->server = new LocalServer('restart');
+        $first = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $first->request('timer-probe', ['shutdown' => true]));
+        self::assertSame(1000, $first->receiveCloseCode());
+        $this->server->waitForRun(2);
+        $second = $this->client();
+        self::assertSame(['connections' => 1], $second->request('connection-count'));
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'], $second->request('private-counter'));
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
+        $events = $second->request('lifecycle-probe')['events'];
+        self::assertSame('user_associated', $events[array_key_last($events)]['event']);
+        self::assertSame(8, $events[array_key_last($events)]['userId']);
+        self::assertSame(['status' => 'ok'], $second->request('timer-probe', ['shutdown' => true]));
+        self::assertSame(1000, $second->receiveCloseCode());
+        self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 2', $this->server->output());
+    }
+
+    /**
+     * A failed start cancels pending application timers and does not prevent
+     * starting a new server in the same process.
+     * @return void
+     */
+    public function testFailedStartAllowsRestart(): void {
+        $this->server = new LocalServer('failed-start');
+        $client = $this->client();
+        self::assertStringContainsString('FIXTURE_START_FAILURE_CLEARED', $this->server->output());
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
+        self::assertSame(['status' => 'ok'], $client->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $client->request('timer-probe', ['shutdown' => true]));
+        self::assertSame(1000, $client->receiveCloseCode());
+        self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
+    }
+
+    /**
+     * SIGTERM requests orderly shutdown on platforms with pcntl support.
+     * @return void
+     */
+    public function testSigtermStopsServer(): void {
+        if (PHP_OS_FAMILY === 'Windows' || !function_exists('pcntl_signal') || !defined('SIGTERM')) {
+            self::markTestSkipped('POSIX signals require pcntl.');
+        }
+        $client = $this->client();
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
+        self::assertTrue($this->server->signal(SIGTERM));
+        self::assertSame(1000, $client->receiveCloseCode());
+        self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+        self::assertStringContainsString('FIXTURE_LOOP_EMPTY 1', $this->server->output());
     }
 
     /**

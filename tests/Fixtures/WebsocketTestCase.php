@@ -54,6 +54,8 @@ abstract class WebsocketTestCase extends TestCase {
         $timer_property->setValue(null, null);
         foreach ([
             'lifecycle_registry' => null,
+            'server' => null,
+            'stopping' => false,
             'validate_method' => null,
             'connections' => [],
             'connection_objects' => [],
