@@ -145,3 +145,19 @@ python3 benchmarks/run.py --connections 10 --soak-cycles 20 --soak-seconds 10 --
 ```
 
 Comparar `final_php.php_used_bytes`, `gc_status.runs`, `gc_status.roots`, `gc_status.collected`, RSS y FD ciclo a ciclo; en el perfil explícito, también `php_used_after_gc_bytes` y los ciclos recogidos. Si el suelo después de recolectar sigue creciendo en condiciones comparables, investigar antes de publicar; si se estabiliza, documentar la evidencia sin garantizar ausencia de fugas de larga duración. El diagnóstico explícito es únicamente para el benchmark aislado. No se añade ninguna consulta ni tarea periódica de producción.
+
+
+## Resultados finales del contraste GC (6.4)
+
+Los dos perfiles de 20 ciclos con 10 clientes se ejecutaron con PHP 8.6.0/OFW 9.12.1 en el commit limpio `71b99ad960f273e9858e662cbc55d46666cb1bbb`; datos en [benchmarks/results/6.4](../benchmarks/results/6.4/). Ambos terminaron sin errores, con FD 5 después de cada recuperación y diagnóstico vacío al parar.
+
+| Métrica | Natural | Explícito |
+|---|---:|---:|
+| Memoria PHP utilizada final (bytes, después de GC si procede) | 6680056 | 4595480 |
+| RSS final tras recuperación (bytes) | 37638144 | 35786752 |
+| Pico de asignación PHP (MiB) | 8 | 6 |
+| Ejecuciones GC al último snapshot (después de GC si procede) | 0 | 20 |
+| Elementos cíclicos recogidos acumulados | 0 | 5130 |
+| Raíces GC al último snapshot | 4939 | 5 |
+
+El perfil natural acumula aproximadamente 2 MiB de memoria utilizada entre los ciclos 1 y 20, sin llegar al umbral de GC 10001. El explícito conserva exactamente 4595480 bytes usados tras cada recogida, y el RSS permanece estable en los 20 ciclos. La primera llamada no recoge ciclos; las 19 siguientes devuelven 270 cada una. La caída es evidencia de referencias cíclicas recolectables, no identificación de las clases responsables ni prueba de ausencia de fugas en producción prolongada. La memoria PHP se mide todavía con los clientes conectados; RSS y FD, también después de desconectarlos. No se añadirá un temporizador de GC por defecto ni se desactivará el GC de PHP. Monitorizar RSS, uso PHP y FD en despliegues reales, investigar si el suelo de memoria tras recolección aumenta persistentemente y repetir con cargas reales cuando corresponda.

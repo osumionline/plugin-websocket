@@ -1,6 +1,6 @@
 # Política de Origin en el handshake WebSocket
 
-Desde el bloque 4.1 (desarrollo de v1.1.0), configurar explícitamente los orígenes permitidos antes de arrancar una aplicación que use el plugin. El comportamiento predeterminado anterior era permisivo; ahora la lista vacía rechaza cualquier `Origin` y los clientes que no lo envían se rechazan salvo autorización explícita.
+En la próxima versión, configurar explícitamente los orígenes permitidos antes de arrancar una aplicación que use el plugin. El comportamiento predeterminado anterior era permisivo; ahora la lista vacía rechaza cualquier `Origin` y los clientes que no lo envían se rechazan salvo autorización explícita.
 
 ## Configuración
 
@@ -41,4 +41,4 @@ La política solo opera sobre el `Origin` del request HTTP interpretado por Ratc
 
 Conservar la cabecera `Origin` original del cliente en el proxy. No sustituirla por un valor autorizado fijo. El `Host` que recibe Ratchet debe coincidir con `host` de la ruta según la configuración del proxy; el `Origin` puede pertenecer a un dominio diferente. Mantener el bind local `127.0.0.1` salvo necesidad explícita de otra interfaz, y terminar TLS en el proxy cuando corresponda.
 
-El control de origen dificulta conexiones iniciadas desde páginas no autorizadas en navegadores. No sustituye a la validación del token, autorización de acciones o políticas de acceso: un cliente no navegador puede fabricar esa cabecera. Tampoco limita todavía el número de sockets TCP o el tiempo hasta completar el handshake, tareas previstas en el siguiente bloque. No se introducen CORS, cookies, acceso a BD ni trabajo periódico nuevo.
+El control de origen dificulta conexiones iniciadas desde páginas no autorizadas en navegadores. No sustituye a la validación del token, autorización de acciones o políticas de acceso: un cliente no navegador puede fabricar esa cabecera. La política de Origin es independiente de las cuotas TCP/WebSocket y plazos de admisión descritos en [configuration.md](configuration.md). No introduce CORS, cookies, acceso a BD ni trabajo periódico nuevo.
