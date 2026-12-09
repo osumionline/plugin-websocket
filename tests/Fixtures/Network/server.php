@@ -60,6 +60,29 @@ try {
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';
+    if ($mode === 'external-events') {
+        // A simulated independent source, registered before the server starts.
+        // Wait for the synthetic recipients to be ready, without a push action.
+        $source_id = 0;
+        $source_id = OWebsocket::addEventSource(0.02, static function (int $limit): array {
+            if (OWebsocket::getCurrentConnectionId() !== null) {
+                throw new RuntimeException('Unexpected poll context.');
+            }
+            return count(OWebsocket::getChannelConnections('room:12')) === 2
+                ? ['room', 'user'] : [];
+        }, static function (mixed $event) use (&$source_id): void {
+            if (OWebsocket::getCurrentConnectionId() !== null) {
+                throw new RuntimeException('Unexpected handler context.');
+            }
+            if ($event === 'room') {
+                OWebsocket::sendToChannel('room:12', '{"event":"external-room"}');
+            } else {
+                OWebsocket::sendToUser(7, '{"event":"external-user"}');
+                OWebsocket::cancelTimer($source_id);
+                OWebsocket::broadcast('{"event":"external-marker"}');
+            }
+        }, 2);
+    }
     if (in_array($mode, ['origin-default', 'origin-missing', 'origin-wildcard'], true)) {
         $settings = $config->getPluginConfig('websocket');
         if ($mode === 'origin-default') {

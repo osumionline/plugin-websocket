@@ -178,6 +178,28 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * A source registered before start dispatches events without an incoming push action.
+     * @return void
+     */
+    public function testExternalSourceDispatchesToRealPeers(): void {
+        $this->server = new LocalServer('external-events');
+        $first = $this->client();
+        $second = $this->client();
+        $anonymous = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
+        self::assertTrue($first->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+        self::assertTrue($second->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+        self::assertSame(['event' => 'external-room'], $first->receiveJson());
+        self::assertSame(['event' => 'external-user'], $first->receiveJson());
+        self::assertSame(['event' => 'external-marker'], $first->receiveJson());
+        self::assertSame(['event' => 'external-room'], $second->receiveJson());
+        self::assertSame(['event' => 'external-marker'], $second->receiveJson());
+        self::assertSame(['event' => 'external-marker'], $anonymous->receiveJson());
+        self::assertSame(0, $first->request('connection-count', ['diagnostics' => true])['timers']);
+    }
+
+    /**
      * Protected actions reject an anonymous peer and accept an authenticated peer.
      * @return void
      */

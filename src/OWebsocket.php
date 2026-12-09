@@ -248,6 +248,73 @@ final class OWebsocket {
 	}
 
 	/**
+	 * Poll an optional application-owned event source on the server loop.
+	 * The source returns a bounded list; the consumer owns acknowledgement and retries.
+	 * A failure aborts the current batch, not the periodic timer.
+	 * @param float $interval Positive finite seconds between polls (including the first).
+	 * @param callable(int): array $poll Synchronous, preferably non-destructive batch reader.
+	 * @param callable(mixed): void $consume Synchronous handler for one external event.
+	 * @param int $max_events Maximum number of events accepted per poll.
+	 * @throws \InvalidArgumentException If the interval or batch limit is invalid.
+	 * @throws RuntimeException If registration is attempted during shutdown.
+	 * @return int Application timer handle, usable with hasTimer() and cancelTimer().
+	 */
+	public static function addEventSource(float $interval, callable $poll, callable $consume, int $max_events = 100): int {
+		if ($max_events < 1) {
+			throw new \InvalidArgumentException('WebSocket event source batch limit must be positive.');
+		}
+		$id = 0;
+		$id = self::addPeriodicTimer($interval, static function () use (&$id, $poll, $consume, $max_events): void {
+			self::processEventSource($id, $poll, $consume, $max_events);
+		});
+		return $id;
+	}
+
+	/**
+	 * Process at most one bounded batch, respecting cancellation between callbacks.
+	 * Each callback has its own isolated connection context. Never log event data.
+	 * @param int $id Registered periodic timer handle.
+	 * @param callable(int): array $poll Application batch reader.
+	 * @param callable(mixed): void $consume Application event handler.
+	 * @param int $max_events Maximum accepted batch size.
+	 * @return void
+	 */
+	private static function processEventSource(int $id, callable $poll, callable $consume, int $max_events): void {
+		if (self::$stopping || !self::hasTimer($id)) {
+			return;
+		}
+		$events = null;
+		try {
+			self::withoutConnectionContext(static function () use ($poll, $max_events, &$events): void {
+				$events = $poll($max_events);
+			});
+		} catch (Throwable) {
+			OWebsocketLogger::write('error', 'event_source_poll_failed', 'Event source poll failed.');
+			return;
+		}
+		if (self::$stopping || !self::hasTimer($id)) {
+			return;
+		}
+		if (!is_array($events) || !array_is_list($events) || count($events) > $max_events) {
+			OWebsocketLogger::write('error', 'event_source_invalid_batch', 'Event source returned an invalid batch.');
+			return;
+		}
+		foreach ($events as $event) {
+			if (self::$stopping || !self::hasTimer($id)) {
+				break;
+			}
+			try {
+				self::withoutConnectionContext(static function () use ($consume, $event): void {
+					$consume($event);
+				});
+			} catch (Throwable) {
+				OWebsocketLogger::write('error', 'event_source_handler_failed', 'Event source handler failed.');
+				break;
+			}
+		}
+	}
+
+	/**
 	 * Cancel a pending or scheduled application timer.
 	 * An already executing callback is not interrupted.
 	 *
