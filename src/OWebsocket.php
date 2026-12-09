@@ -169,6 +169,13 @@ final class OWebsocket {
 	 */
 	public static function addConnection(ConnectionInterface $connection): void {
 		$connection_id = $connection->resourceId;
+		$registered = self::$connection_objects[$connection_id] ?? null;
+		if ($registered === $connection) {
+			return;
+		}
+		if ($registered !== null) {
+			throw new RuntimeException('WebSocket connection identifier is already registered.');
+		}
 
 		self::$connections[$connection_id] = [
 			'id' => $connection_id,
@@ -187,7 +194,9 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function setCurrentConnectionId(int|string|null $connection_id): void {
-		self::$current_connection_id = $connection_id;
+		self::$current_connection_id = $connection_id === null
+			? null
+			: (self::$connections[$connection_id]['id'] ?? $connection_id);
 	}
 
 	/**
@@ -200,52 +209,127 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Remove a connection from memory
+	 * Run a transport callback for a registered socket and restore the previous
+	 * live context, even when nested dispatch throws or closes a connection.
 	 *
-	 * If the removed connection is the last one for its user,
-	 * user data will also be removed.
+	 * @internal Transport adapter API; callbacks must execute synchronously.
+	 * @param ConnectionInterface $connection Socket owning the callback.
+	 * @param callable(): void $callback Callback to execute.
+	 * @return void
+	 */
+	public static function withConnectionContext(ConnectionInterface $connection, callable $callback): void {
+		if (!self::isRegisteredConnection($connection)) {
+			return;
+		}
+
+		$previous_id = self::$current_connection_id;
+		$previous = $previous_id === null ? null : (self::$connection_objects[$previous_id] ?? null);
+		self::setCurrentConnectionId($connection->resourceId);
+		try {
+			$callback();
+		} finally {
+			self::setCurrentConnectionId($previous !== null && self::isRegisteredConnection($previous)
+				? $previous->resourceId : null);
+		}
+	}
+
+	/**
+	 * Check object identity, not only the reusable transport resource identifier.
+	 *
+	 * @param ConnectionInterface $connection Transport socket.
+	 * @return bool Whether this exact socket is currently registered.
+	 */
+	private static function isRegisteredConnection(ConnectionInterface $connection): bool {
+		return (self::$connection_objects[$connection->resourceId] ?? null) === $connection;
+	}
+
+	/**
+	 * Remove the current connection from memory, without closing its transport.
+	 * The last connection of a user also removes that user's data.
 	 *
 	 * @return void
 	 */
 	public static function removeConnection(): void {
-		$current_connection_id = self::getCurrentConnectionId();
-
-		if (is_null($current_connection_id)) {
+		$id = self::$current_connection_id;
+		if ($id === null) {
 			return;
 		}
+		$connection = self::$connection_objects[$id] ?? null;
+		if ($connection !== null) {
+			self::removeConnectionObject($connection);
+		} else {
+			self::$current_connection_id = null;
+		}
+	}
 
-		if (!array_key_exists($current_connection_id, self::$connections)) {
+	/**
+	 * Remove an exact socket once, ignoring delayed callbacks from old sockets.
+	 *
+	 * @internal Transport adapter API.
+	 * @param ConnectionInterface $connection Closed or failed socket.
+	 * @return bool Whether the socket was registered and removed.
+	 */
+	public static function removeConnectionObject(ConnectionInterface $connection): bool {
+		if (!self::isRegisteredConnection($connection)) {
+			return false;
+		}
+		$id = self::$connections[$connection->resourceId]['id'];
+		$user_id = self::$connections[$id]['user_id'];
+		self::detachUserConnection($id, $user_id);
+		unset(self::$connections[$id], self::$connection_objects[$id]);
+		if (self::$current_connection_id === $id) {
+			self::$current_connection_id = null;
+		}
+		self::debug(sprintf('Connection removed from memory: %s', strval($id)));
+		return true;
+	}
+
+	/**
+	 * Remove one connection from the user index and drop empty user records.
+	 *
+	 * @param int|string $connection_id Registered connection identifier.
+	 * @param int|string|null $user_id Associated user, if any.
+	 * @return void
+	 */
+	private static function detachUserConnection(int|string $connection_id, int|string|null $user_id): void {
+		if ($user_id === null || !isset(self::$users[$user_id])) {
 			return;
 		}
-
-		$user_id = self::$connections[$current_connection_id]['user_id'];
-
-		if (!is_null($user_id) && array_key_exists($user_id, self::$users)) {
-			$user_connections = self::$users[$user_id]['connections'];
-			$filtered_connections = array_values(
-				array_filter(
-					$user_connections,
-					fn (int|string $connection_id): bool => $connection_id !== $current_connection_id
-				)
-			);
-
-			self::$users[$user_id]['connections'] = $filtered_connections;
-			self::debug(sprintf('Connection %s removed from user %s.', strval($current_connection_id), strval($user_id)));
-
-			if (count(self::$users[$user_id]['connections']) === 0) {
-				unset(self::$users[$user_id]);
-				self::debug(sprintf('Last connection closed for user %s. User data removed from memory.', strval($user_id)));
-			}
+		self::$users[$user_id]['connections'] = array_values(array_filter(
+			self::$users[$user_id]['connections'],
+			static fn (int|string $id): bool => $id !== $connection_id
+		));
+		if (self::$users[$user_id]['connections'] === []) {
+			unset(self::$users[$user_id]);
 		}
+	}
 
-		unset(self::$connections[$current_connection_id]);
-
-		if (array_key_exists($current_connection_id, self::$connection_objects)) {
-			unset(self::$connection_objects[$current_connection_id]);
+	/**
+	 * Unregister a failed socket before requesting transport closure.
+	 *
+	 * @internal Transport adapter API.
+	 * @param ConnectionInterface $connection Failed socket.
+	 * @return void
+	 */
+	public static function closeConnectionObject(ConnectionInterface $connection): void {
+		if (self::removeConnectionObject($connection)) {
+			self::closeDetachedConnection($connection);
 		}
+	}
 
-		self::debug(sprintf('Connection removed from memory: %s', strval($current_connection_id)));
-		self::$current_connection_id = null;
+	/**
+	 * Request closure of a detached socket without interrupting other cleanup.
+	 * The transport may throw or synchronously invoke another callback.
+	 *
+	 * @param ConnectionInterface $connection Detached socket.
+	 * @return void
+	 */
+	private static function closeDetachedConnection(ConnectionInterface $connection): void {
+		try {
+			$connection->close();
+		} catch (Throwable $e) {
+			self::debug('Transport close failed; connection was already removed.');
+		}
 	}
 
 	/**
@@ -277,22 +361,12 @@ final class OWebsocket {
 			unset($data['token']);
 		}
 
+		// PHP array keys alias canonical numeric strings and integers.
+		// Preserve the identifier already stored in the user index.
+		$id = self::$users[$id]['id'] ?? $id;
 		$previous_user_id = self::$connections[$current_connection_id]['user_id'];
-
-		if (!is_null($previous_user_id) && $previous_user_id !== $id && array_key_exists($previous_user_id, self::$users)) {
-			$previous_user_connections = self::$users[$previous_user_id]['connections'];
-			$previous_user_connections = array_values(
-				array_filter(
-					$previous_user_connections,
-					fn (int|string $connection_id): bool => $connection_id !== $current_connection_id
-				)
-			);
-
-			self::$users[$previous_user_id]['connections'] = $previous_user_connections;
-
-			if (count(self::$users[$previous_user_id]['connections']) === 0) {
-				unset(self::$users[$previous_user_id]);
-			}
+		if ($previous_user_id !== $id) {
+			self::detachUserConnection($current_connection_id, $previous_user_id);
 		}
 
 		if (!array_key_exists($id, self::$users)) {
@@ -381,27 +455,20 @@ final class OWebsocket {
 			return;
 		}
 
-		$user_connections = self::$users[$id]['connections'];
-		self::debug(sprintf('Clearing user data for user %s.', strval($id)));
-
-		foreach ($user_connections as $connection_id) {
-			if (array_key_exists($connection_id, self::$connection_objects)) {
-				self::$connection_objects[$connection_id]->close();
-				unset(self::$connection_objects[$connection_id]);
-				self::debug(sprintf('Connection closed: %s', strval($connection_id)));
-			}
-
-			if (array_key_exists($connection_id, self::$connections)) {
-				self::$connections[$connection_id]['user_id'] = null;
-				unset(self::$connections[$connection_id]);
+		// Snapshot the sockets, then remove every registration before closing
+		// any transport: close() may synchronously enter the handler again.
+		$connections = [];
+		foreach (self::$users[$id]['connections'] as $connection_id) {
+			$connection = self::$connection_objects[$connection_id] ?? null;
+			if ($connection !== null) {
+				$connections[] = $connection;
 			}
 		}
-
-		unset(self::$users[$id]);
-		self::debug(sprintf('User removed from memory: %s', strval($id)));
-
-		if (!is_null(self::$current_connection_id) && !array_key_exists(self::$current_connection_id, self::$connections)) {
-			self::$current_connection_id = null;
+		foreach ($connections as $connection) {
+			self::removeConnectionObject($connection);
+		}
+		foreach ($connections as $connection) {
+			self::closeDetachedConnection($connection);
 		}
 	}
 

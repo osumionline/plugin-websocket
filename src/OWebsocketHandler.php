@@ -27,12 +27,9 @@ final class OWebsocketHandler implements MessageComponentInterface {
      * @return void
      */
     public function onMessage(ConnectionInterface $from, $msg): void {
-        OWebsocket::setCurrentConnectionId($from->resourceId);
-        try {
+        OWebsocket::withConnectionContext($from, static function () use ($msg): void {
             OWebsocket::handleMessage((string) $msg);
-        } finally {
-            OWebsocket::setCurrentConnectionId(null);
-        }
+        });
     }
 
     /**
@@ -43,13 +40,7 @@ final class OWebsocketHandler implements MessageComponentInterface {
      * @return void
      */
     public function onClose(ConnectionInterface $conn): void {
-        $previous = OWebsocket::getCurrentConnectionId();
-        OWebsocket::setCurrentConnectionId($conn->resourceId);
-        try {
-            OWebsocket::removeConnection();
-        } finally {
-            OWebsocket::setCurrentConnectionId($previous === $conn->resourceId ? null : $previous);
-        }
+        OWebsocket::removeConnectionObject($conn);
     }
 
     /**
@@ -61,10 +52,6 @@ final class OWebsocketHandler implements MessageComponentInterface {
      * @return void
      */
     public function onError(ConnectionInterface $conn, Exception $e): void {
-        try {
-            $conn->close();
-        } finally {
-            $this->onClose($conn);
-        }
+        OWebsocket::closeConnectionObject($conn);
     }
 }

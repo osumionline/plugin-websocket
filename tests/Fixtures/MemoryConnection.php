@@ -2,6 +2,7 @@
 
 namespace Osumi\OsumiFramework\Plugins\Tests\Fixtures;
 
+use Closure;
 use Ratchet\ConnectionInterface;
 
 /** In-memory connection double; no socket or protocol simulation. */
@@ -10,6 +11,9 @@ final class MemoryConnection implements ConnectionInterface {
     public array $messages = [];
 
     public int $closeCalls = 0;
+
+    /** @var (Closure(): void)|null Optional synchronous transport callback. */
+    public ?Closure $onClose = null;
 
     /**
      * Create a connection with a stable resource identifier.
@@ -30,11 +34,14 @@ final class MemoryConnection implements ConnectionInterface {
     }
 
     /**
-     * Record a close request without triggering a transport callback.
+     * Record a close request and optionally trigger a synchronous callback.
      *
      * @return void
      */
     public function close(): void {
         $this->closeCalls++;
+        if ($this->onClose !== null) {
+            ($this->onClose)();
+        }
     }
 }
