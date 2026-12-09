@@ -14,13 +14,20 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 /** Synthetic benchmark action; never register it in an application. */
 final class BenchmarkChannelComponent {
     /**
-     * Join the synthetic room or send a numbered notification to it.
+     * Join the synthetic room, inspect aggregate state or send a numbered notification.
      * @param ORequest $request Request from an authenticated benchmark peer.
      * @return string JSON acknowledgment.
      */
     public function render(ORequest $request): string {
         if ($request->getParamString('operation') === 'join') {
             return json_encode(['status' => OWebsocket::joinAuthorizedChannel('bench:room') ? 'ok' : 'error'], JSON_THROW_ON_ERROR);
+        }
+        if ($request->getParamString('operation') === 'diagnostics') {
+            return json_encode([
+                'diagnostics' => OWebsocket::getDiagnostics(),
+                'php_used_bytes' => memory_get_usage(false),
+                'php_allocated_bytes' => memory_get_usage(true),
+            ], JSON_THROW_ON_ERROR);
         }
         $sequence = $request->getParamInt('sequence', 0);
         $count = OWebsocket::sendToChannel('bench:room', json_encode(['event' => 'benchmark', 'sequence' => $sequence], JSON_THROW_ON_ERROR));

@@ -45,6 +45,7 @@ class Peer:
     def __init__(self, reader, writer):
         self.reader, self.writer = reader, writer
         self.queue = asyncio.Queue(maxsize=8)
+        self.ping_count = 0
         self.task = asyncio.create_task(self.read())
 
     @classmethod
@@ -86,6 +87,7 @@ class Peer:
                 payload = await self.reader.readexactly(size)
                 op = first & 0xf
                 if op == 9:
+                    self.ping_count += 1
                     self.writer.write(frame(10, payload))
                     await asyncio.wait_for(self.writer.drain(), TIMEOUT)
                 elif op == 1:
@@ -168,6 +170,109 @@ async def load(peers, action, seconds, cap):
             'latency_ms': stats(values)}
 
 
+# Extra snapshots are only taken in soak mode, never in the short profiles.
+def resource_snapshot(pid):
+    return sample(pid) | {'open_fds': len(list(Path(f'/proc/{pid}/fd').iterdir()))}
+
+
+async def checked_gather(*coroutines):
+    tasks = [asyncio.create_task(c) for c in coroutines]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def diagnostics(peer, connections, probe_ms, joined):
+    reply = await peer.request('channel', {'operation': 'diagnostics'})
+    diag = reply['diagnostics']
+    expected = dict(running=True, stopping=False, connections=connections,
+                    associated_connections=connections, users=connections,
+                    tcp_connections=connections, upgraded_connections=connections,
+                    awaiting_first_validation=0, channels=int(joined),
+                    channel_memberships=connections if joined else 0,
+                    timers=int(probe_ms > 0), actions=4)
+    if diag != expected:
+        raise RuntimeError(f'Unexpected live diagnostics: {diag!r}')
+    if not all(isinstance(reply.get(k), int) and reply[k] >= 0
+               for k in ('php_used_bytes', 'php_allocated_bytes')):
+        raise RuntimeError('Invalid PHP memory snapshot')
+    return reply
+
+
+async def soak(args, peers, port, pid):
+    """Paced activity and churn on one child, with bounded memory samples."""
+    cycles = []
+    baseline = resource_snapshot(pid)
+    sequence = 0
+    for cycle in range(1, args.soak_cycles + 1):
+        print(f'Soak cycle {cycle}/{args.soak_cycles}: opening {args.connections} peers', flush=True)
+        before = resource_snapshot(pid)
+        for i in range(1, args.connections + 1):
+            peer = await Peer.connect(port)
+            peers.append(peer)
+            if await peer.request('login', {'token': f'bench-{i}'}) != {'status': 'ok'}:
+                raise RuntimeError('Soak login failed')
+        # Before joining, no subscriptions from earlier cycles may remain.
+        initial = await diagnostics(peers[0], len(peers), args.probe_ms, False)
+        for peer in peers:
+            if await peer.request('channel', {'operation': 'join'}) != {'status': 'ok'}:
+                raise RuntimeError('Soak join failed')
+        active_before = resource_snapshot(pid)
+        joined = await diagnostics(peers[0], len(peers), args.probe_ms, True)
+        snapshots = []
+        request_latencies, fanout_latencies = [], []
+        deadline = time.monotonic() + args.soak_seconds
+
+        async def action(peer, user, number):
+            start = time.perf_counter()
+            reply = await peer.request('private-counter', {'number': number})
+            if reply != {'status': 'ok', 'calls': 1, 'number': number, 'userId': user}:
+                raise RuntimeError('Unexpected soak counter reply')
+            return (time.perf_counter() - start) * 1000
+
+        while time.monotonic() < deadline:
+            start_round = time.monotonic()
+            sequence += 1
+            request_latencies.extend(await checked_gather(*(action(p, i, sequence) for i, p in enumerate(peers, 1))))
+            start = time.perf_counter()
+            await peers[0].send('channel', {'operation': 'push', 'sequence': sequence})
+            replies = await checked_gather(*(p.receive() for p in peers))
+            if any(r != {'event': 'benchmark', 'sequence': sequence} for r in replies):
+                raise RuntimeError('Unexpected soak fanout event')
+            if await peers[0].receive() != {'status': 'ok', 'delivered': len(peers)}:
+                raise RuntimeError('Unexpected soak fanout acknowledgment')
+            fanout_latencies.append((time.perf_counter() - start) * 1000)
+            snapshots.append(resource_snapshot(pid))
+            await asyncio.sleep(max(0, min(deadline, start_round + args.soak_interval) - time.monotonic()))
+        # Check all peers after the last idle stretch, not only the sender.
+        sequence += 1
+        request_latencies.extend(await checked_gather(*(action(p, i, sequence) for i, p in enumerate(peers, 1))))
+        final = await diagnostics(peers[0], len(peers), args.probe_ms, True)
+        active_after = resource_snapshot(pid)
+        pings = [p.ping_count for p in peers]
+        if args.soak_seconds >= 65 and min(pings) < 1:
+            raise RuntimeError('At least one peer did not receive a heartbeat during the soak')
+        await checked_gather(*(p.close() for p in peers))
+        peers.clear()
+        recovery_before = resource_snapshot(pid)
+        await asyncio.sleep(args.idle_seconds)
+        recovery_after = resource_snapshot(pid)
+        cycles.append({'cycle': cycle, 'before_connect': before, 'initial_php': initial,
+                       'joined_php': joined, 'final_php': final,
+                       'connected': phase(active_before, active_after),
+                       'samples': snapshots, 'active_after': active_after,
+                       'requests': stats(request_latencies), 'fanout_ms': stats(fanout_latencies),
+                       'notifications': len(fanout_latencies) * args.connections,
+                       'heartbeat_pings': {'min': min(pings), 'max': max(pings), 'total': sum(pings)},
+                       'recovery': phase(recovery_before, recovery_after), 'after_recovery': recovery_after})
+        print(f'Cycle {cycle}: recovery RSS {recovery_after["rss_bytes"] / 1048576:.2f} MiB, '
+              f'FDs {recovery_after["open_fds"]} (initial {baseline["open_fds"]})', flush=True)
+    return {'baseline': baseline, 'cycles': cycles}
+
+
 async def run(args):
     peers = []
     result = {'schema': 1, 'utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
@@ -199,51 +304,54 @@ async def run(args):
                 first = sample(child.pid)
                 await asyncio.sleep(args.idle_seconds)
                 result['idle_empty'] = phase(first, sample(child.pid))
-                handshakes, logins = [], []
-                for i in range(1, args.connections + 1):
-                    start = time.perf_counter()
-                    p = await Peer.connect(port)
-                    peers.append(p)
-                    handshakes.append((time.perf_counter() - start) * 1000)
-                    start = time.perf_counter()
-                    if await p.request('login', {'token': f'bench-{i}'}) != {'status': 'ok'}:
-                        raise RuntimeError('Login failed')
-                    logins.append((time.perf_counter() - start) * 1000)
-                result['handshake_ms'], result['login_ms'] = stats(handshakes), stats(logins)
-                if peers:
-                    # Warm up one real OFW component per connection outside timed load.
-                    for i, p in enumerate(peers, 1):
-                        if await p.request('private-counter', {'number': -1}) != {'status': 'ok', 'calls': 1, 'number': -1, 'userId': i}:
-                            raise RuntimeError('Warmup failed')
+                if args.soak_cycles:
+                    result['soak'] = await asyncio.wait_for(soak(args, peers, port, child.pid), 550 - args.idle_seconds)
+                else:
+                    handshakes, logins = [], []
+                    for i in range(1, args.connections + 1):
+                        start = time.perf_counter()
+                        p = await Peer.connect(port)
+                        peers.append(p)
+                        handshakes.append((time.perf_counter() - start) * 1000)
+                        start = time.perf_counter()
+                        if await p.request('login', {'token': f'bench-{i}'}) != {'status': 'ok'}:
+                            raise RuntimeError('Login failed')
+                        logins.append((time.perf_counter() - start) * 1000)
+                    result['handshake_ms'], result['login_ms'] = stats(handshakes), stats(logins)
+                    if peers:
+                        # Warm up one real OFW component per connection outside timed load.
+                        for i, p in enumerate(peers, 1):
+                            if await p.request('private-counter', {'number': -1}) != {'status': 'ok', 'calls': 1, 'number': -1, 'userId': i}:
+                                raise RuntimeError('Warmup failed')
+                        first = sample(child.pid)
+                        await asyncio.sleep(args.idle_seconds)
+                        result['idle_connected'] = phase(first, sample(child.pid))
+                        for action in ('counter', 'private-counter'):
+                            print(f'Measuring {action} ...', flush=True)
+                            first = sample(child.pid)
+                            metrics = await load(peers, action, args.seconds, args.max_requests_per_peer)
+                            result[action] = metrics | phase(first, sample(child.pid))
+                        for p in peers:
+                            if await p.request('channel', {'operation': 'join'}) != {'status': 'ok'}:
+                                raise RuntimeError('Channel join failed')
+                        fanout = []
+                        for seq in range(args.fanout_rounds):
+                            start = time.perf_counter()
+                            await peers[0].send('channel', {'operation': 'push', 'sequence': seq})
+                            replies = await asyncio.gather(*(p.receive() for p in peers))
+                            if any(r != {'event': 'benchmark', 'sequence': seq} for r in replies):
+                                raise RuntimeError('Unexpected fanout event')
+                            if await peers[0].receive() != {'status': 'ok', 'delivered': len(peers)}:
+                                raise RuntimeError('Unexpected fanout acknowledgment')
+                            fanout.append((time.perf_counter() - start) * 1000)
+                        result['channel_fanout_ms'] = stats(fanout)
+                        result['channel_recipients_per_round'] = len(peers)
+                    result['rss_before_disconnect_bytes'] = sample(child.pid)['rss_bytes']
+                    await asyncio.gather(*(p.close() for p in peers))
+                    peers.clear()
                     first = sample(child.pid)
                     await asyncio.sleep(args.idle_seconds)
-                    result['idle_connected'] = phase(first, sample(child.pid))
-                    for action in ('counter', 'private-counter'):
-                        print(f'Measuring {action} ...', flush=True)
-                        first = sample(child.pid)
-                        metrics = await load(peers, action, args.seconds, args.max_requests_per_peer)
-                        result[action] = metrics | phase(first, sample(child.pid))
-                    for p in peers:
-                        if await p.request('channel', {'operation': 'join'}) != {'status': 'ok'}:
-                            raise RuntimeError('Channel join failed')
-                    fanout = []
-                    for seq in range(args.fanout_rounds):
-                        start = time.perf_counter()
-                        await peers[0].send('channel', {'operation': 'push', 'sequence': seq})
-                        replies = await asyncio.gather(*(p.receive() for p in peers))
-                        if any(r != {'event': 'benchmark', 'sequence': seq} for r in replies):
-                            raise RuntimeError('Unexpected fanout event')
-                        if await peers[0].receive() != {'status': 'ok', 'delivered': len(peers)}:
-                            raise RuntimeError('Unexpected fanout acknowledgment')
-                        fanout.append((time.perf_counter() - start) * 1000)
-                    result['channel_fanout_ms'] = stats(fanout)
-                    result['channel_recipients_per_round'] = len(peers)
-                result['rss_before_disconnect_bytes'] = sample(child.pid)['rss_bytes']
-                await asyncio.gather(*(p.close() for p in peers))
-                peers.clear()
-                first = sample(child.pid)
-                await asyncio.sleep(args.idle_seconds)
-                result['recovery'] = phase(first, sample(child.pid))
+                    result['recovery'] = phase(first, sample(child.pid))
                 child.terminate()
                 await asyncio.to_thread(child.wait, TIMEOUT)
                 if child.returncode != 0:
@@ -277,6 +385,9 @@ def main():
     parser.add_argument('--max-requests-per-peer', type=int, default=1000)
     parser.add_argument('--fanout-rounds', type=int, default=10)
     parser.add_argument('--probe-ms', type=int, default=100, help='Loop timing probe; 0 disables it')
+    parser.add_argument('--soak-cycles', type=int, default=0, help='Repeat paced connect/use/disconnect cycles on one PHP process')
+    parser.add_argument('--soak-seconds', type=float, default=75, help='Connected duration per soak cycle')
+    parser.add_argument('--soak-interval', type=float, default=5, help='Minimum interval between paced action/fanout rounds')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if platform.system() != 'Linux' or not Path('/proc/self/stat').exists():
@@ -285,6 +396,11 @@ def main():
             and 1 <= args.max_requests_per_peer <= 2000 and 1 <= args.fanout_rounds <= 100
             and (args.probe_ms == 0 or 10 <= args.probe_ms <= 1000)):
         parser.error('Arguments outside documented bounds')
+    if not (0 <= args.soak_cycles <= 20 and 0.1 <= args.soak_seconds <= 240 and 0.1 <= args.soak_interval <= 60):
+        parser.error('Invalid soak parameters')
+    if args.soak_cycles and (not args.connections or
+            args.idle_seconds + args.soak_cycles * (args.soak_seconds + args.idle_seconds) > 480):
+        parser.error('Soak requires peers and nominal duration <= 480 seconds (600 s server watchdog)')
     if args.output.exists():
         parser.error('Output already exists; choose a fresh path')
     result = asyncio.run(run(args))

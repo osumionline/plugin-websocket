@@ -86,3 +86,38 @@ python3 benchmarks/run.py --php /opt/plesk/php/8.6/bin/php --connections 500 --s
 ```
 
 Ejecutar uno a uno. La duración real de carga puede ser menor de cinco segundos, en especial con 1 y 10 conexiones. Si falla un perfil, conservar la salida del error y no sustituir un resultado exitoso previo; el runner exige nombres nuevos. No publicar métricas inventadas de una ejecución fallida. Revisar tiempos efectivos, latencia, throughput, fanout, lag, RSS y contadores de limpieza antes de decidir optimizaciones. Para repetir, utilizar un nombre nuevo (`100-r2.json`, por ejemplo). El objetivo de esta ronda es identificar el comportamiento bajo concurrencia y confirmar que no hay errores de transporte ni de autorización. No se fija una capacidad de producción ni un SLA de latencia con una sola ejecución. Las pruebas sostenidas y ciclos de memoria serán el siguiente bloque.
+
+## Resultados de 6.2 y decisión de 6.3
+
+Mediciones del commit `a52a226a32f701f78d08476b58d08a87b506cc4f` (árbol limpio), publicadas en `benchmarks/results/6.2/` en el commit `e78cdba2ce93070b05e02baf13f2dd452a143f70`. PHP 8.6.0 de Plesk, OFW 9.12.1, Ratchet 0.4.4, RFC6455 0.3.1, React Event Loop 1.6.0 (StreamSelectLoop), React Socket 1.17.0, dos CPU lógicas, límite PHP 128M y OPcache CLI desactivado.
+
+| Conexiones | RSS reposo conectado (MiB) | CPU reposo (% núcleo) | Pública/s | Protegida/s | Protegida p95 (ms) | Fanout p95 (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 32.50 | 0.00 | — | — | — | — |
+| 1 | 33.94 | 0.10 | 5383 | 5413 | 0.243 | 0.146 |
+| 10 | 34.23 | 0.20 | 11458 | 8773 | 2.247 | 0.561 |
+| 100 | 36.82 | 0.20 | 11839 | 13895 | 13.225 | 3.221 |
+| 500 | 48.27 | 0.50 | 9500 | 10481 | 79.100 | 19.590 |
+
+0 clientes: 30 s sin sonda; CPU sin ticks observados. Los otros perfiles incluyen sonda de 100 ms. El perfil de 500 mantiene p99 protegida de 91.994 ms, mediana fanout de 16.030 ms y 50 000 notificaciones comprobadas; RSS al finalizar la recuperación de 49.02 MiB, pico de memoria asignada PHP de 20 MiB. Todos los perfiles terminan sin errores del plugin ni registros residuales tras stop. Los máximos de fanout en 10 y 100 clientes rondan 40–42 ms; no se ha establecido la causa. No se ha medido una capacidad de jugadores reales ni una cota de latencia: validación sintética, red local, generador y servidor en la misma máquina, fases cortas y una sola ejecución por perfil. La memoria RSS retenida tras desconectar no demuestra fuga. No se decide optimización de producción con estas mediciones.
+
+## Pruebas prolongadas (6.3)
+
+Se añade un modo opcional al mismo runner (`--soak-cycles N`, por defecto 0 = perfiles anteriores). No reinicia el hijo PHP entre ciclos. Cada ciclo abre y autentica los clientes secuencialmente, verifica el diagnóstico agregado **antes** de suscribirse, suscribe todos los clientes a la sala sintética, comprueba los contadores otra vez y ejecuta rondas moderadas de acciones protegidas concurrentes (una por cliente) y fanout comprobado a todos. Tras el último intervalo se envía otra acción a cada cliente y se comprueba de nuevo el diagnóstico y la memoria PHP antes de desconectar. Se desconectan todos los clientes y se espera el intervalo de recuperación sin crear clientes de diagnóstico adicionales. El siguiente ciclo vuelve a verificar que no quedan miembros ni conexiones sobrantes de ciclos previos. Al final se verifica stop y limpieza como antes.
+
+`--soak-seconds` es la duración conectada por ciclo (75 s por defecto, 0.1–240); `--soak-interval` es el intervalo mínimo entre inicios de rondas (5 s, 0.1–60); `--idle-seconds` es el reposo inicial y la recuperación por ciclo (0.1–60). No se acumulan rondas de recuperación si una ronda tarda más que su intervalo. `--seconds`, `--max-requests-per-peer` y `--fanout-rounds` no controlan el modo soak. Máximo 20 ciclos, 1–500 clientes, duración nominal total (reposo inicial + ciclos × (conectado + recuperación)) <= 480 s y timeout global del modo soak de 550 s menos el reposo inicial, antes del watchdog de 600 s del hijo. Los tiempos de conexión y ejecución pueden añadir tiempo al nominal. Si se alcanza un timeout, falla la prueba y se limpia el hijo.
+
+Métricas nuevas, solo en `soak`: `baseline` y por ciclo `before_connect`, `samples`, `active_after` y `after_recovery` (RSS, tiempo monotónico, CPU acumulada y número de descriptores en `/proc/PID/fd`); `initial_php`, `joined_php` y `final_php` (diagnóstico y `memory_get_usage(false/true)` en la acción sintética), CPU/fases, `requests` y `fanout_ms` (estadísticas de latencia, `samples` es el número de peticiones/rondas), notificaciones comprobadas y pings recibidos por los clientes. Si la duración conectada es >=65 s se exige al menos un ping por cliente, y todas las acciones posteriores deben responder correctamente. No se confunde este contador con una confirmación individual de pong en el servidor. El intervalo de heartbeat del hijo sigue siendo 30 s, timeout 60 s. La recuperación no contiene una consulta al diagnóstico del servidor vacío: se observa RSS y FD, se comprueban los índices al siguiente ciclo y tras stop. Los FD y la evolución de memoria se registran para análisis, no se imponen umbrales arbitrarios de fallo. La sonda opcional de lag también reserva memoria para sus muestras; los valores no equivalen a máximos continuos de RSS.
+
+Desde la raíz, tras confirmar los cambios de 6.3, ejecutar en orden y en un momento de baja actividad (no simultáneamente). No cambiar configuraciones del servidor ni aumentar límites de sistema automáticamente:
+
+```bash
+mkdir -p benchmarks/results/6.3
+python3 benchmarks/run.py --connections 0 --idle-seconds 60 --probe-ms 0 --output benchmarks/results/6.3/idle.json
+python3 benchmarks/run.py --connections 10 --soak-cycles 5 --soak-seconds 75 --idle-seconds 10 --probe-ms 0 --output benchmarks/results/6.3/10-soak.json
+python3 benchmarks/run.py --connections 100 --soak-cycles 5 --soak-seconds 75 --idle-seconds 10 --probe-ms 0 --output benchmarks/results/6.3/100-soak.json
+# Solo si todo lo anterior pasa, hay recursos y ulimit -n >= 1024:
+python3 benchmarks/run.py --connections 500 --soak-cycles 3 --soak-seconds 75 --idle-seconds 10 --probe-ms 0 --output benchmarks/results/6.3/500-soak.json
+```
+
+La sonda se desactiva aquí para no confundir crecimiento de sus muestras con retención de memoria del servidor. Son ciclos de varios minutos, no una prueba de días de funcionamiento ni un benchmark de saturación sostenida. Los límites de mensajes por segundo siguen desactivados solo en el hijo sintético. Se conserva el resto de la infraestructura y los 240 tests. Revisar tendencia tras calentamiento, FD tras recuperación, memoria PHP usada a igual número de clientes y limpieza lógica; no exigir retorno de RSS al valor inicial. Pendiente ejecución real en Debian.
