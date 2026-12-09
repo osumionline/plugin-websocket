@@ -18,11 +18,9 @@ final class LocalServer {
 
     /**
      * Start a server subprocess; ensure cleanup if startup fails.
-     * @param bool $legacy Whether to invoke the original public start().
-     * @param int $port Preselected port for legacy start; otherwise zero.
      * @return void
      */
-    public function __construct(bool $legacy = false, int $port = 0) {
+    public function __construct() {
         $this->root = sys_get_temp_dir() . '/ofw-ws-network-' . bin2hex(random_bytes(12));
         $this->log = $this->root . '/process.log';
         if (!mkdir($this->root, 0700, true)) {
@@ -30,7 +28,7 @@ final class LocalServer {
         }
         try {
             $this->process = proc_open(
-                [PHP_BINARY, __DIR__ . '/server.php', $legacy ? 'legacy' : 'dispatch', $this->root, (string) $port],
+                [PHP_BINARY, __DIR__ . '/server.php', $this->root],
                 [0 => ['pipe', 'r'], 1 => ['file', $this->log, 'w'], 2 => ['redirect', 1]],
                 $pipes,
                 null,
@@ -42,10 +40,9 @@ final class LocalServer {
             }
             fclose($pipes[0]);
             $deadline = microtime(true) + 5.0;
-            $prefix = $legacy ? 'STARTING' : 'READY';
             do {
                 $output = $this->output();
-                if (preg_match('/^' . $prefix . ' (\d+)\r?$/m', $output, $matches) === 1) {
+                if (preg_match('/^\[OWebsocket\] Listening on: tcp:\/\/127\.0\.0\.1:(\d+)\r?$/m', $output, $matches) === 1) {
                     $this->port = (int) $matches[1];
                     if ($this->port > 0) {
                         return;

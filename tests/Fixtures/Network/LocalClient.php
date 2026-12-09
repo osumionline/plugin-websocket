@@ -41,14 +41,16 @@ final class LocalClient {
     }
 
     /**
-     * Send a browser-like upgrade request; the legacy test does not await a response.
+     * Send a browser-like upgrade request.
      * @param resource $stream TCP connection.
      * @param int $port Local WebSocket port.
+     * @param string $path HTTP request path.
+     * @param string $host HTTP request host.
      * @return string Random handshake key.
      */
-    public static function writeHandshake($stream, int $port): string {
+    public static function writeHandshake($stream, int $port, string $path = '/fixture', string $host = 'localhost'): string {
         $key = base64_encode(random_bytes(16));
-        self::writeAll($stream, "GET /fixture HTTP/1.1\r\nHost: localhost:$port\r\n"
+        self::writeAll($stream, "GET $path HTTP/1.1\r\nHost: $host:$port\r\n"
             . "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\n"
             . "Sec-WebSocket-Version: 13\r\nOrigin: http://localhost:$port\r\n\r\n");
         return $key;

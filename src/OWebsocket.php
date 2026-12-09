@@ -4,9 +4,8 @@ namespace Osumi\OsumiFramework\Plugins;
 
 use Closure;
 use Osumi\OsumiFramework\Web\ORequest;
-use Ratchet\App;
 use Ratchet\ConnectionInterface;
-use Ratchet\MessageComponentInterface;
+use React\EventLoop\Loop;
 use RuntimeException;
 use Throwable;
 
@@ -18,6 +17,11 @@ final class OWebsocket {
 	 * @var string Default websocket host
 	 */
 	private const DEFAULT_HOST = 'localhost';
+
+	/**
+	 * @var string Default local TCP bind address
+	 */
+	private const DEFAULT_BIND_ADDRESS = '127.0.0.1';
 
 	/**
 	 * @var int Default websocket port
@@ -106,8 +110,10 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Start websocket server
+	 * Start the WebSocket server on the shared ReactPHP loop.
 	 *
+	 * @throws \InvalidArgumentException If the listening configuration is invalid.
+	 * @throws RuntimeException If the server cannot bind its socket.
 	 * @return void
 	 */
 	public static function start(): void {
@@ -116,6 +122,14 @@ final class OWebsocket {
 		$host = self::DEFAULT_HOST;
 		if (array_key_exists('host', $config) && is_string($config['host']) && trim($config['host']) !== '') {
 			$host = trim($config['host']);
+		}
+
+		$bind_address = self::DEFAULT_BIND_ADDRESS;
+		if (array_key_exists('bind_address', $config)) {
+			if (!is_string($config['bind_address'])) {
+				throw new \InvalidArgumentException('WebSocket bind_address must be a string.');
+			}
+			$bind_address = trim($config['bind_address']);
 		}
 
 		$port = self::DEFAULT_PORT;
@@ -135,73 +149,15 @@ final class OWebsocket {
 
 		self::debug('Starting WebSocket server...');
 		self::debug(sprintf('Host: %s', $host));
+		self::debug(sprintf('Bind address: %s', $bind_address));
 		self::debug(sprintf('Port: %d', $port));
 		self::debug(sprintf('Path: %s', $path));
 		self::debug(sprintf('Debug mode: %s', self::$debug ? 'enabled' : 'disabled'));
 
-		$ws_handler = new class implements MessageComponentInterface {
-			/**
-			 * Handle a new opened connection
-			 *
-			 * @param ConnectionInterface $conn Opened connection
-			 *
-			 * @return void
-			 */
-			public function onOpen(ConnectionInterface $conn): void {
-				OWebsocket::addConnection($conn);
-				OWebsocket::debug(sprintf('New connection opened: %s', strval($conn->resourceId)));
-			}
-
-			/**
-			 * Handle an incoming message
-			 *
-			 * @param ConnectionInterface $from Source connection
-			 *
-			 * @param string $msg Received message
-			 *
-			 * @return void
-			 */
-			public function onMessage(ConnectionInterface $from, $msg): void {
-				OWebsocket::setCurrentConnectionId($from->resourceId);
-				OWebsocket::debug(sprintf('Message received from connection %s: %s', strval($from->resourceId), strval($msg)));
-				OWebsocket::handleMessage(strval($msg));
-			}
-
-			/**
-			 * Handle a closed connection
-			 *
-			 * @param ConnectionInterface $conn Closed connection
-			 *
-			 * @return void
-			 */
-			public function onClose(ConnectionInterface $conn): void {
-				OWebsocket::setCurrentConnectionId($conn->resourceId);
-				OWebsocket::debug(sprintf('Connection closed: %s', strval($conn->resourceId)));
-				OWebsocket::removeConnection();
-			}
-
-			/**
-			 * Handle a connection error
-			 *
-			 * @param ConnectionInterface $conn Connection with error
-			 *
-			 * @param \Exception $e Thrown exception
-			 *
-			 * @return void
-			 */
-			public function onError(ConnectionInterface $conn, \Exception $e): void {
-				OWebsocket::setCurrentConnectionId($conn->resourceId);
-				OWebsocket::debug(sprintf('Connection error on %s: %s', strval($conn->resourceId), $e->getMessage()));
-				$conn->close();
-				OWebsocket::removeConnection();
-			}
-		};
-
-		$app = new App($host, $port);
-		$app->route($path, $ws_handler, ['*']);
-
+		$server = new OWebsocketServer($host, $port, $path, $bind_address, Loop::get());
+		self::debug(sprintf('Listening on: %s', $server->getAddress()));
 		self::debug('WebSocket server is running.');
-		$app->run();
+		$server->run();
 	}
 
 	/**

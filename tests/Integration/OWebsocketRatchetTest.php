@@ -4,10 +4,9 @@ namespace Osumi\OsumiFramework\Plugins\Tests\Integration;
 
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LocalClient;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LocalServer;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
-/** Real local transport tests; production start() is separately characterized. */
+/** Real local transport tests through the public production start(). */
 final class OWebsocketRatchetTest extends TestCase {
     private ?LocalServer $server = null;
     /** @var list<LocalClient> */
@@ -108,7 +107,7 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
-     * TCP EOF eventually removes the closed socket through the test adapter.
+     * TCP EOF eventually removes the closed socket through the production handler.
      * @return void
      */
     public function testAbruptTcpCloseRemovesConnection(): void {
@@ -129,32 +128,61 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
-     * Characterize the actual production handler's private debug() access.
-     * This test must become a successful production-handshake test in hito 2.
+     * Two public start() instances can bind distinct ephemeral ports on the
+     * same machine; neither needs Ratchet App's fixed Flash port.
      * @return void
      */
-    #[Group('legacy')]
-    public function testLegacyStartFailsOnPrivateDebugCall(): void {
-        // Ratchet App 0.4.4 also binds fixed TCP 8843. Do not disturb an existing service.
-        $flashProbe = @stream_socket_server('tcp://0.0.0.0:8843', $errno, $error);
-        if ($flashProbe === false) {
-            self::markTestSkipped('Legacy Ratchet Flash port 8843 is unavailable: ' . $error);
+    public function testTwoProductionServersCanRunTogether(): void {
+        $first = $this->client();
+        $other = new LocalServer();
+        try {
+            $second = new LocalClient($other);
+            try {
+                self::assertNotSame($this->server->port, $other->port);
+                self::assertSame(['connections' => 1], $first->request('connection-count'));
+                self::assertSame(['connections' => 1], $second->request('connection-count'));
+            } finally {
+                $second->close();
+            }
+        } finally {
+            $other->stop();
         }
-        fclose($flashProbe);
-        $probe = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-        self::assertIsResource($probe);
-        $port = (int) substr(strrchr(stream_socket_get_name($probe, false), ':'), 1);
-        fclose($probe);
-        self::assertGreaterThan(0, $port);
-        $this->server = new LocalServer(true, $port);
+    }
+
+    /**
+     * A different path must not be upgraded; the configured route still works.
+     * @return void
+     */
+    public function testRejectsWrongPath(): void {
+        $this->assertRouteRejected('/wrong', 'localhost');
+    }
+
+    /**
+     * A different HTTP host must not be upgraded; this is not an Origin check.
+     * @return void
+     */
+    public function testRejectsWrongHost(): void {
+        $this->assertRouteRejected('/fixture', 'other.invalid');
+    }
+
+    /**
+     * Verify a real HTTP routing rejection without a WebSocket upgrade.
+     * @param string $path Requested path.
+     * @param string $host Requested HTTP host.
+     * @return void
+     */
+    private function assertRouteRejected(string $path, string $host): void {
+        $this->server = new LocalServer();
         $stream = $this->server->connect();
         try {
-            LocalClient::writeHandshake($stream, $port);
-            self::assertSame(23, $this->server->awaitExit(), $this->server->output());
-            self::assertStringContainsString('FIXTURE_EXCEPTION Error: Call to private method', $this->server->output());
-            self::assertStringContainsString('OWebsocket::debug()', $this->server->output());
+            LocalClient::writeHandshake($stream, $this->server->port, $path, $host);
+            $status = fgets($stream, 1024);
+            self::assertIsString($status, $this->server->output());
+            self::assertMatchesRegularExpression('/^HTTP\/1\.[01] 404\b/', $status);
         } finally {
             fclose($stream);
         }
+        $client = $this->client();
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
     }
 }
