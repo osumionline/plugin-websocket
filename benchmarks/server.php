@@ -23,11 +23,21 @@ final class BenchmarkChannelComponent {
             return json_encode(['status' => OWebsocket::joinAuthorizedChannel('bench:room') ? 'ok' : 'error'], JSON_THROW_ON_ERROR);
         }
         if ($request->getParamString('operation') === 'diagnostics') {
-            return json_encode([
+            $snapshot = [
                 'diagnostics' => OWebsocket::getDiagnostics(),
                 'php_used_bytes' => memory_get_usage(false),
                 'php_allocated_bytes' => memory_get_usage(true),
-            ], JSON_THROW_ON_ERROR);
+                'gc_status' => gc_status(),
+                'gc_enabled' => gc_enabled(),
+            ];
+            // Explicit diagnostic experiment only; never collect on a production timer.
+            if ($request->getParam('collect_gc') === true) {
+                $snapshot['gc_collected_cycles'] = gc_collect_cycles();
+                $snapshot['php_used_after_gc_bytes'] = memory_get_usage(false);
+                $snapshot['php_allocated_after_gc_bytes'] = memory_get_usage(true);
+                $snapshot['gc_status_after'] = gc_status();
+            }
+            return json_encode($snapshot, JSON_THROW_ON_ERROR);
         }
         $sequence = $request->getParamInt('sequence', 0);
         $count = OWebsocket::sendToChannel('bench:room', json_encode(['event' => 'benchmark', 'sequence' => $sequence], JSON_THROW_ON_ERROR));

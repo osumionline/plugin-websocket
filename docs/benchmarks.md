@@ -121,3 +121,27 @@ python3 benchmarks/run.py --connections 500 --soak-cycles 3 --soak-seconds 75 --
 ```
 
 La sonda se desactiva aquí para no confundir crecimiento de sus muestras con retención de memoria del servidor. Son ciclos de varios minutos, no una prueba de días de funcionamiento ni un benchmark de saturación sostenida. Los límites de mensajes por segundo siguen desactivados solo en el hijo sintético. Se conserva el resto de la infraestructura y los 240 tests. Revisar tendencia tras calentamiento, FD tras recuperación, memoria PHP usada a igual número de clientes y limpieza lógica; no exigir retorno de RSS al valor inicial. Pendiente ejecución real en Debian.
+
+## Resultados de estabilidad (6.3) y diagnóstico GC (6.4)
+
+Los cuatro perfiles en `benchmarks/results/6.3/` corresponden al commit limpio `ef619db6f5041f5423f94b4e14d08ba97d64782b`, PHP 8.6.0, OFW 9.12.1, Ratchet 0.4.4, dos CPU lógicas, sin sonda de lag. Se completaron 13 ciclos, 2050 sesiones de prueba acumuladas, 32800 peticiones protegidas, 30750 notificaciones y 4100 pings (dos por cliente y ciclo), sin errores del plugin. Los FD regresan siempre al valor inicial (5); los contadores de parada quedan vacíos. Reposo vacío sin sonda: CPU 0% observado durante dos ventanas de 60 s, RSS 32.64 MiB sin variación.
+
+| Clientes | CPU conectados media (% de un núcleo) | RSS recuperación primer/último ciclo (MiB) | PHP usado al final de fase conectada (MiB, por ciclo) | FD activos / recuperación |
+|---:|---:|---:|---|---:|
+| 10 | 0.027 | 34.16 / 34.54 | 4.376, 4.479, 4.583, 4.686, 4.797 | 15 / 5 |
+| 100 | 0.240 | 36.96 / 39.21 | 7.016, 8.086, 9.123, 7.065, 8.094 | 105 / 5 |
+| 500 | 1.474 | 49.19 / 49.57 | 18.582, 18.629, 18.629 | 505 / 5 |
+
+No se observa fuga de FD ni de registros lógicos. La memoria utilizada tiene crecimiento gradual en 10 y descenso en el cuarto ciclo de 100; en 500 se estabiliza entre ciclos 2 y 3. Es compatible con recolección de referencias cíclicas, pero no basta para atribuir la causa ni descartar una fuga. No hay motivo para forzar GC en producción todavía. Las muestras PHP se toman con todos los clientes conectados, no en reposo vacío; las de recuperación solo son RSS y FD. Los picos aislados de fanout ~41–43 ms no tienen causa confirmada. Las pruebas no incluyen SQL, TLS ni lógica de negocio.
+
+El modo soak ahora incluye `gc_enabled` y `gc_status` en cada snapshot PHP. Con `--soak-gc` se solicita adicionalmente una única recolección explícita en el snapshot final de cada ciclo, **antes** de desconectar a los clientes. Registra `gc_collected_cycles` (valor devuelto por PHP), `php_used_after_gc_bytes`, `php_allocated_after_gc_bytes` y `gc_status_after`; las mediciones previas siguen disponibles. Esto puede recuperar ciclos de conexiones anteriores; no mide memoria PHP después de desconectar a todos los clientes, y no demuestra qué clase retiene referencias. Los snapshots tienen un pequeño coste de asignación propio. No se toca el GC automático ni se instala un temporizador de GC. No usar la ejecución con GC explícito como medición de latencia normal.
+
+Para distinguir acumulación entre ciclos de retención no recolectable, comparar dos procesos nuevos con el mismo perfil (20 ciclos cortos, no requieren heartbeat; los perfiles largos ya verificaron el heartbeat). Ejecutar después de confirmar el parche en Git:
+
+```bash
+mkdir -p benchmarks/results/6.4
+python3 benchmarks/run.py --connections 10 --soak-cycles 20 --soak-seconds 10 --soak-interval 5 --idle-seconds 2 --probe-ms 0 --output benchmarks/results/6.4/10-natural-gc.json
+python3 benchmarks/run.py --connections 10 --soak-cycles 20 --soak-seconds 10 --soak-interval 5 --idle-seconds 2 --probe-ms 0 --soak-gc --output benchmarks/results/6.4/10-explicit-gc.json
+```
+
+Comparar `final_php.php_used_bytes`, `gc_status.runs`, `gc_status.roots`, `gc_status.collected`, RSS y FD ciclo a ciclo; en el perfil explícito, también `php_used_after_gc_bytes` y los ciclos recogidos. Si el suelo después de recolectar sigue creciendo en condiciones comparables, investigar antes de publicar; si se estabiliza, documentar la evidencia sin garantizar ausencia de fugas de larga duración. El diagnóstico explícito es únicamente para el benchmark aislado. No se añade ninguna consulta ni tarea periódica de producción.

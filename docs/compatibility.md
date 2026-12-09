@@ -1,0 +1,22 @@
+# Compatibilidad de la próxima versión
+
+## Base publicada del framework
+
+El plugin mantiene `php >=8.5`, `osumionline/framework ^9.12.1`, PHPUnit `^13.4` en desarrollo. CI ejecuta la suite completa en PHP 8.5 y 8.6 con OFW 9.12.1. No se anuncia compatibilidad con PHP/OFW anteriores. Ratchet 0.4.4 + RFC6455 0.3.1 sigue siendo la combinación comprobada; se conserva el baseline estrecho de la obsolescencia conocida de `Frame::__construct()`, sin ocultar otras incidencias.
+
+## Comprobación experimental de OFW 10
+
+El 9 de diciembre de 2026 la rama de desarrollo [`10.x-dev`](https://github.com/osumionline/framework/tree/10.x-dev) se ha inspeccionado en el commit [`f29369d1ab2c3032c2801755b9d95e1bf92ab67a`](https://github.com/osumionline/framework/commit/f29369d1ab2c3032c2801755b9d95e1bf92ab67a). Su `composer.json` todavía declara 9.12.1. `src/Web/ORequest.php` y `src/Core/OComponent.php` coinciden byte a byte con los del tag v9.12.1; `src/Core/OConfig.php` ha cambiado, pero conserva las firmas relevantes de constructor, configuración de plugins y log. Esta revisión estática no acredita compatibilidad funcional.
+
+En Linux, con Git, tar, Bash, Python 3, Composer 2 y PHP 8.6 CLI, confirmar primero el parche en Git y ejecutar desde la raíz:
+
+```bash
+composer test
+mkdir -p benchmarks/results/6.4
+set -o pipefail
+bash scripts/check-ofw10.sh 2>&1 | tee benchmarks/results/6.4/ofw10-compatibility.txt
+```
+
+El script archiva el HEAD del plugin en un directorio temporal, clona la rama de OFW, fija el commit indicado y utiliza un repositorio Composer de tipo `path` con `symlink: false` y una versión local explícita `10.0.0-dev`. Esta etiqueta sirve solo para resolver Composer en la copia temporal, no representa una versión publicada. Instala dependencias reales en la copia, verifica el hash de referencia registrado por Composer y ejecuta `composer test`. Muestra las versiones resueltas y elimina el directorio temporal al salir, tanto en éxito como en error. Requiere acceso a GitHub y Packagist. No cambia el framework, el repositorio de trabajo ni su vendor; Composer puede utilizar su caché habitual. Revisar la salida antes de publicar el log para evitar difundir datos locales innecesarios. No publicar ni subir el árbol temporal.
+
+La prueba debe terminar con `OFW DEVELOPMENT COMPATIBILITY CHECK PASSED` y 240 tests (salvo skips de plataforma justificados). En caso de fallo no modificar las restricciones del plugin ni ocultar avisos. Repetir con un tag estable cuando se publique OFW 10, y solo entonces decidir si ampliar el requisito a `^9.12.1 || ^10.0` y añadir la matriz de CI correspondiente. Esta prueba no valida futuras modificaciones de la rama ni el futuro servidor WebSocket nativo de OFW. No modifica la versión del paquete ni decide todavía entre 1.1.0 y 2.0.0; esa decisión se toma en el hito de publicación teniendo en cuenta los cambios incompatibles deliberados.

@@ -185,8 +185,8 @@ async def checked_gather(*coroutines):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def diagnostics(peer, connections, probe_ms, joined):
-    reply = await peer.request('channel', {'operation': 'diagnostics'})
+async def diagnostics(peer, connections, probe_ms, joined, collect_gc=False):
+    reply = await peer.request('channel', {'operation': 'diagnostics', 'collect_gc': collect_gc})
     diag = reply['diagnostics']
     expected = dict(running=True, stopping=False, connections=connections,
                     associated_connections=connections, users=connections,
@@ -199,6 +199,16 @@ async def diagnostics(peer, connections, probe_ms, joined):
     if not all(isinstance(reply.get(k), int) and reply[k] >= 0
                for k in ('php_used_bytes', 'php_allocated_bytes')):
         raise RuntimeError('Invalid PHP memory snapshot')
+    if not isinstance(reply.get('gc_enabled'), bool) or not isinstance(reply.get('gc_status'), dict):
+        raise RuntimeError('Invalid GC snapshot')
+    if collect_gc:
+        if not all(type(reply.get(k)) is int and reply[k] >= 0 for k in (
+                'gc_collected_cycles', 'php_used_after_gc_bytes', 'php_allocated_after_gc_bytes')):
+            raise RuntimeError('Missing explicit GC measurement')
+        if not isinstance(reply.get('gc_status_after'), dict):
+            raise RuntimeError('Missing GC status after collection')
+    elif 'gc_collected_cycles' in reply:
+        raise RuntimeError('Unexpected explicit GC collection')
     return reply
 
 
@@ -250,7 +260,7 @@ async def soak(args, peers, port, pid):
         # Check all peers after the last idle stretch, not only the sender.
         sequence += 1
         request_latencies.extend(await checked_gather(*(action(p, i, sequence) for i, p in enumerate(peers, 1))))
-        final = await diagnostics(peers[0], len(peers), args.probe_ms, True)
+        final = await diagnostics(peers[0], len(peers), args.probe_ms, True, collect_gc=args.soak_gc)
         active_after = resource_snapshot(pid)
         pings = [p.ping_count for p in peers]
         if args.soak_seconds >= 65 and min(pings) < 1:
@@ -388,6 +398,7 @@ def main():
     parser.add_argument('--soak-cycles', type=int, default=0, help='Repeat paced connect/use/disconnect cycles on one PHP process')
     parser.add_argument('--soak-seconds', type=float, default=75, help='Connected duration per soak cycle')
     parser.add_argument('--soak-interval', type=float, default=5, help='Minimum interval between paced action/fanout rounds')
+    parser.add_argument('--soak-gc', action='store_true', help='Explicitly collect PHP cycles in the final connected snapshot of each soak cycle (diagnostic experiment)')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if platform.system() != 'Linux' or not Path('/proc/self/stat').exists():
@@ -398,6 +409,8 @@ def main():
         parser.error('Arguments outside documented bounds')
     if not (0 <= args.soak_cycles <= 20 and 0.1 <= args.soak_seconds <= 240 and 0.1 <= args.soak_interval <= 60):
         parser.error('Invalid soak parameters')
+    if args.soak_gc and not args.soak_cycles:
+        parser.error('--soak-gc requires --soak-cycles')
     if args.soak_cycles and (not args.connections or
             args.idle_seconds + args.soak_cycles * (args.soak_seconds + args.idle_seconds) > 480):
         parser.error('Soak requires peers and nominal duration <= 480 seconds (600 s server watchdog)')
