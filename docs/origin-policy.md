@@ -1,6 +1,6 @@
 # Política de Origin en el handshake WebSocket
 
-En la próxima versión, configurar explícitamente los orígenes permitidos antes de arrancar una aplicación que use el plugin. El comportamiento predeterminado anterior era permisivo; ahora la lista vacía rechaza cualquier `Origin` y los clientes que no lo envían se rechazan salvo autorización explícita.
+En la versión 2.0.0, configurar explícitamente los orígenes permitidos antes de arrancar una aplicación que use el plugin. El comportamiento predeterminado anterior era permisivo; ahora la lista vacía rechaza cualquier `Origin` y los clientes que no lo envían se rechazan salvo autorización explícita.
 
 ## Configuración
 

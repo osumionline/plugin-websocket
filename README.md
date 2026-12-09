@@ -2,7 +2,7 @@
 
 Servidor WebSocket para [Osumi Framework](https://github.com/osumionline/framework), basado en Ratchet y ReactPHP. Ejecuta las acciones WebSocket mediante componentes del framework en un proceso PHP CLI independiente.
 
-> Esta documentación describe la próxima versión en desarrollo. Si utilizas la versión publicada 1.0.1, consulta su documentación en el tag correspondiente. No se ha publicado todavía esta actualización.
+> Documentación de la versión **2.0.0**. Si actualizas desde 1.0.1, lee la [guía de migración](docs/migration.md): cambian los requisitos mínimos y las políticas de seguridad. La documentación anterior se conserva en [v1.0.1](https://github.com/osumionline/plugin-websocket/tree/v1.0.1).
 
 ## Características
 
@@ -13,7 +13,7 @@ Servidor WebSocket para [Osumi Framework](https://github.com/osumionline/framewo
 - Heartbeat ping/pong, control de Origin, cuotas de conexiones, límites de entrada y parada ordenada.
 - Logging configurable, diagnóstico agregado y pruebas de integración con sockets reales.
 
-## Requisitos de la próxima versión
+## Requisitos
 
 - PHP CLI 8.5 o superior; matriz comprobada en PHP 8.5 y 8.6.
 - Osumi Framework `^9.12.1`, Composer 2.
@@ -21,7 +21,15 @@ Servidor WebSocket para [Osumi Framework](https://github.com/osumionline/framewo
 
 La rama de desarrollo de OFW 10 ha superado la suite en PHP 8.6 en un commit concreto; aún no se declara soporte Composer para OFW 10 estable. Véase [compatibilidad](docs/compatibility.md).
 
-Una vez publicada la próxima versión, instalar en una aplicación compatible mediante `composer require osumionline/plugin-websocket` (o actualizar la dependencia existente a la nueva versión tras revisar sus cambios incompatibles). Durante el desarrollo, utilizar una copia del repositorio con `composer install`.
+## Instalación
+
+En una aplicación OFW compatible, instalar desde Packagist cuando el tag `v2.0.0` esté disponible:
+
+```bash
+composer require osumionline/plugin-websocket:^2.0
+```
+
+Para actualizar desde 1.0.1, aplicar primero la [guía de migración](docs/migration.md) en un entorno de pruebas. Para desarrollar el plugin, utilizar una copia del repositorio con `composer install`.
 
 ## Inicio rápido
 
@@ -84,7 +92,7 @@ ws.addEventListener('message', event => console.log(JSON.parse(event.data)));
 | [Compatibilidad](docs/compatibility.md) | Matriz probada y deuda de dependencias |
 | [Benchmarks](docs/benchmarks.md) | Metodología, resultados y limitaciones |
 | [Changelog](CHANGELOG.md) | Cambios respecto a 1.0.1 y limitaciones conocidas |
-| [Preparación de publicación](docs/release-checklist.md) | Evaluación de versión y comprobaciones pendientes |
+| [Preparación de publicación](docs/release-checklist.md) | Decisión de versión y procedimiento de publicación |
 | [Plan de desarrollo](docs/development-plan.md) | Historial de decisiones y validaciones |
 
 ## Alcance

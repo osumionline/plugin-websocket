@@ -1,10 +1,10 @@
 # Migración desde 1.0.1
 
-Esta guía describe la próxima versión del plugin, todavía en desarrollo. Se compara el código con el [tag v1.0.1](https://github.com/osumionline/plugin-websocket/tree/v1.0.1) (commit `48864613c0f3cd12f7a1da45e50f75825b199b1a`). Aunque se conservan las firmas de los métodos originales, existen cambios incompatibles de plataforma, configuración y comportamiento. No actualizar automáticamente una instalación existente sin revisar estos puntos.
+Esta guía describe la actualización del plugin a la versión 2.0.0. Se compara el código con el [tag v1.0.1](https://github.com/osumionline/plugin-websocket/tree/v1.0.1) (commit `48864613c0f3cd12f7a1da45e50f75825b199b1a`). Aunque se conservan las firmas de los métodos originales, existen cambios incompatibles de plataforma, configuración y comportamiento. No actualizar automáticamente una instalación existente sin revisar estos puntos.
 
 ## 1. Requisitos y preparación
 
-| Requisito | 1.0.1 | Próxima versión |
+| Requisito | 1.0.1 | 2.0.0 |
 |---|---|---|
 | PHP | >= 8.2 | >= 8.5 |
 | Osumi Framework | ^9.0 | ^9.12.1 |
@@ -17,7 +17,7 @@ Antes de actualizar:
 
 1. Conservar una revisión desplegable de la aplicación, configuración y `composer.lock`, y hacer las copias de seguridad necesarias de sus datos. Trabajar en staging, con credenciales distintas de producción.
 2. Comprobar `php -v`, `composer --version`, `composer show osumionline/framework` y `composer check-platform-reqs`. En Plesk, comprobar el ejecutable CLI real; el PHP de FPM y los alias de shell no determinan el de un servicio systemd.
-3. Actualizar primero PHP y OFW según sus propias guías, revisando los cambios de sus versiones. Tras publicar la nueva versión del plugin, fijar explícitamente su restricción en la aplicación, resolver Composer en staging y revisar el diff de `composer.lock`. No usar `--ignore-platform-reqs` ni modificar `vendor/` para forzar la instalación. Durante el desarrollo no existe todavía un tag nuevo que instalar.
+3. Actualizar primero PHP y OFW según sus propias guías, revisando los cambios de sus versiones. Cuando `v2.0.0` esté disponible en Packagist, ejecutar `composer require osumionline/plugin-websocket:^2.0` en staging y revisar el diff de `composer.lock`. No usar `--ignore-platform-reqs` ni modificar `vendor/` para forzar la instalación.
 4. Aplicar los cambios de esta guía y ejecutar tests de aplicación y de integración. Desplegar únicamente el conjunto validado, con una parada y arranque del proceso CLI; el proceso existente no recarga clases ni configuración al modificar los archivos.
 
 ## 2. Configuración de red y admisión

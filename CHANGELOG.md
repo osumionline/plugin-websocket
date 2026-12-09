@@ -1,10 +1,10 @@
 # Changelog
 
-Cambios del paquete `osumionline/plugin-websocket`. Las versiones publicadas se identifican mediante tags de Git. Las modificaciones de la sección Unreleased aún no están disponibles en Packagist como una nueva versión estable.
+Cambios del paquete `osumionline/plugin-websocket`. Las versiones publicadas se identifican mediante tags de Git. La disponibilidad de cada versión estable se verifica mediante su tag y Packagist.
 
-## [Unreleased]
+## [2.0.0]
 
-Candidata a versión **2.0.0**, pendiente de aprobación y publicación. La versión prevista originalmente era 1.1.0; los cambios incompatibles deliberados justifican una versión mayor. Consultar la [guía de migración desde 1.0.1](docs/migration.md) antes de actualizar.
+Versión mayor aprobada por el mantenedor. La versión prevista originalmente era 1.1.0; los cambios incompatibles deliberados justifican una versión mayor. Consultar la [guía de migración desde 1.0.1](docs/migration.md) antes de actualizar.
 
 ### Breaking changes
 
@@ -54,5 +54,5 @@ Candidata a versión **2.0.0**, pendiente de aprobación y publicación. La vers
 
 Versión estable anterior, base de la evolución aquí descrita. La referencia exacta es el [tag v1.0.1](https://github.com/osumionline/plugin-websocket/tree/v1.0.1) (`48864613c0f3cd12f7a1da45e50f75825b199b1a`). Servidor Ratchet, registro de acciones, validación de tokens, asociación de conexiones y envío directo/broadcast. Esta entrada resume la base, no reconstruye un historial detallado de versiones anteriores.
 
-[Unreleased]: https://github.com/osumionline/plugin-websocket/compare/v1.0.1...main
+[2.0.0]: https://github.com/osumionline/plugin-websocket/compare/v1.0.1...v2.0.0
 [1.0.1]: https://github.com/osumionline/plugin-websocket/releases/tag/v1.0.1

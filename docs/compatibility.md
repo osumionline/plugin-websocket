@@ -1,4 +1,4 @@
-# Compatibilidad de la próxima versión
+# Compatibilidad de la versión 2.0.0
 
 ## Base publicada del framework
 
@@ -19,7 +19,7 @@ bash scripts/check-ofw10.sh 2>&1 | tee benchmarks/results/6.4/ofw10-compatibilit
 
 El script archiva el HEAD del plugin en un directorio temporal, clona la rama de OFW, fija el commit indicado y utiliza un repositorio Composer de tipo `path` con `symlink: false` y una versión local explícita `10.0.0-dev`. Esta etiqueta sirve solo para resolver Composer en la copia temporal, no representa una versión publicada. Instala dependencias reales en la copia, verifica el hash de referencia registrado por Composer y ejecuta `composer test`. Muestra las versiones resueltas y elimina el directorio temporal al salir, tanto en éxito como en error. Requiere acceso a GitHub y Packagist. No cambia el framework, el repositorio de trabajo ni su vendor; Composer puede utilizar su caché habitual. Revisar la salida antes de publicar el log para evitar difundir datos locales innecesarios. No publicar ni subir el árbol temporal.
 
-La prueba debe terminar con `OFW DEVELOPMENT COMPATIBILITY CHECK PASSED` y 240 tests (salvo skips de plataforma justificados). En caso de fallo no modificar las restricciones del plugin ni ocultar avisos. Repetir con un tag estable cuando se publique OFW 10, y solo entonces decidir si ampliar el requisito a `^9.12.1 || ^10.0` y añadir la matriz de CI correspondiente. Esta prueba no valida futuras modificaciones de la rama ni el futuro servidor WebSocket nativo de OFW. No modifica la versión del paquete ni decide todavía entre 1.1.0 y 2.0.0; esa decisión se toma en el hito de publicación teniendo en cuenta los cambios incompatibles deliberados.
+La prueba debe terminar con `OFW DEVELOPMENT COMPATIBILITY CHECK PASSED` y 240 tests (salvo skips de plataforma justificados). En caso de fallo no modificar las restricciones del plugin ni ocultar avisos. Repetir con un tag estable cuando se publique OFW 10, y solo entonces decidir si ampliar el requisito a `^9.12.1 || ^10.0` y añadir la matriz de CI correspondiente. Esta prueba no valida futuras modificaciones de la rama ni el futuro servidor WebSocket nativo de OFW. La prueba no altera las restricciones ni la versión del paquete. El mantenedor ha aprobado publicar el plugin como 2.0.0 debido a los cambios incompatibles deliberados.
 
 
 ## Resultado funcional de 6.4

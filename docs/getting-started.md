@@ -1,6 +1,6 @@
 # Guía de inicio
 
-Esta guía corresponde al código de la próxima versión en desarrollo, con PHP CLI >= 8.5 y OFW ^9.12.1. No presupone la publicación de una nueva versión en Packagist. El plugin no arranca un servicio por sí solo: la aplicación debe ejecutar una tarea CLI de OFW en un proceso dedicado, con el core y su configuración inicializados.
+Esta guía corresponde a la versión 2.0.0, con PHP CLI >= 8.5 y OFW ^9.12.1. Para instalar desde Packagist, consultar el [README](../README.md). El plugin no arranca un servicio por sí solo: la aplicación debe ejecutar una tarea CLI de OFW en un proceso dedicado, con el core y su configuración inicializados.
 
 ## 1. Configuración de la aplicación
 
