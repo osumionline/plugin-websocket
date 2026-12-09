@@ -54,6 +54,9 @@ try {
         default => null,
     });
 
+    OWebsocket::setChannelAuthorizer(static fn (string $channel, int|string $id, array $claims): bool =>
+        in_array($channel, ['room:12', 'room:25'], true) && ($id === 7 || ($id === 8 && !ChannelProbeComponent::$denyAdmin)));
+
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';

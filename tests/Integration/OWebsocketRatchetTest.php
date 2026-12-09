@@ -152,6 +152,32 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Timer-driven channel union delivers once, excluding expired credentials,
+     * changed permissions and anonymous peers even if the registry is populated.
+     * @return void
+     */
+    public function testProtectedChannelUnionWithRealPeers(): void {
+        $expired = $this->client();
+        $valid = $this->client();
+        $admin = $this->client();
+        $anonymous = $this->client();
+        self::assertSame(['status' => 'ok'], $expired->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $valid->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['status' => 'ok'], $admin->request('login', ['token' => 'fixture-b']));
+        foreach ([$expired, $valid, $admin] as $client) {
+            self::assertTrue($client->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+        }
+        self::assertTrue($valid->request('channel-probe', ['operation' => 'authorized-extra'])['changed']);
+        self::assertSame(['status' => 'ok'], $admin->request('channel-probe', ['operation' => 'push']));
+        self::assertSame(['event' => 'channel'], $valid->receiveJson());
+        self::assertSame(['event' => 'marker'], $valid->receiveJson());
+        self::assertSame(['event' => 'marker'], $expired->receiveJson());
+        self::assertSame(['event' => 'marker'], $admin->receiveJson());
+        self::assertSame(['event' => 'marker'], $anonymous->receiveJson());
+        self::assertFalse($admin->request('channel-probe', ['operation' => 'authorized-extra'])['changed']);
+    }
+
+    /**
      * Protected actions reject an anonymous peer and accept an authenticated peer.
      * @return void
      */

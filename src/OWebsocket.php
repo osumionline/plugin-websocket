@@ -90,6 +90,12 @@ final class OWebsocket {
 	/** @var OWebsocketChannelRegistry|null Process-local channel memberships. */
 	private static ?OWebsocketChannelRegistry $channel_registry = null;
 
+	/** @var null|Closure(string,int|string,array):mixed Application channel policy. */
+	private static ?Closure $channel_authorizer = null;
+
+	/** @var bool Guard against recursive channel authorization. */
+	private static bool $authorizing_channel = false;
+
 	/** @var OWebsocketServer|null Transport of the current run. */
 	private static ?OWebsocketServer $server = null;
 
@@ -832,6 +838,81 @@ final class OWebsocket {
 	}
 
 	/**
+	 * Install a synchronous channel policy, or disable protected channel operations.
+	 * A policy receives a channel, validated user ID and fresh connection-local claims
+	 * (without the token). Only an explicit true permits access. The same policy
+	 * governs authorized joins and delivery; trusted joinChannel() remains available.
+	 * @param callable(string,int|string,array<string,mixed>):bool|null $authorizer Channel policy.
+	 * @return void
+	 */
+	public static function setChannelAuthorizer(?callable $authorizer): void {
+		// A new wrapper on every installation invalidates in-flight policy snapshots.
+		self::$channel_authorizer = $authorizer === null ? null :
+			static fn (string $channel, int|string $id, array $claims): mixed => $authorizer($channel, $id, $claims);
+	}
+
+	/**
+	 * Authorize a new membership with freshly validated credentials and claims.
+	 * Duplicate joins do not validate or change the existing membership.
+	 * @param string $channel Case-sensitive channel name.
+	 * @param int|string|null $connection_id Explicit target, or current connection.
+	 * @throws \InvalidArgumentException If the channel name is invalid.
+	 * @return bool Whether a new authorized membership was created.
+	 */
+	public static function joinAuthorizedChannel(string $channel, int|string|null $connection_id = null): bool {
+		OWebsocketChannelRegistry::validateName($channel);
+		$socket = self::channelSocket($connection_id);
+		$policy = self::$channel_authorizer;
+		$validator = self::$validate_method;
+		if ($socket === null || $policy === null || self::$authorizing_channel || self::$stopping
+			|| self::$channel_registry?->membershipStamp($channel, $socket) !== null) {
+			return false;
+		}
+		$revision = self::$connections[$socket->resourceId]['revision'];
+		if (!self::validateConnection($socket, $revision) || self::$validate_method !== $validator
+			|| !self::authorizeChannel($policy, $channel, $socket, $revision)
+			|| self::$validate_method !== $validator) {
+			return false;
+		}
+		self::$channel_registry ??= new OWebsocketChannelRegistry();
+		return self::$channel_registry->join($channel, $socket);
+	}
+
+	/**
+	 * Run the policy outside the implicit connection context and fail closed.
+	 * Callers must validate the exact association before invoking this method.
+	 * @param Closure $policy Policy captured before callbacks.
+	 * @param string $channel Channel to authorize.
+	 * @param ConnectionInterface $socket Exact recipient.
+	 * @param int $revision Expected association revision.
+	 * @return bool Whether the policy explicitly permits the unchanged association.
+	 */
+	private static function authorizeChannel(Closure $policy, string $channel, ConnectionInterface $socket, int $revision): bool {
+		if (self::$authorizing_channel || self::$stopping || self::$channel_authorizer !== $policy
+			|| !self::hasConnectionRevision($socket, $revision)) {
+			return false;
+		}
+		$entry = self::$connections[$socket->resourceId];
+		if ($entry['user_id'] === null) {
+			return false;
+		}
+		$allowed = false;
+		self::$authorizing_channel = true;
+		try {
+			self::withoutConnectionContext(static function () use ($policy, $channel, $entry, &$allowed): void {
+				$allowed = $policy($channel, $entry['user_id'], $entry['data']) === true;
+			});
+		} catch (Throwable) {
+			OWebsocketLogger::write('error', 'channel_authorizer_failed', 'Channel authorizer failed.');
+			return false;
+		} finally {
+			self::$authorizing_channel = false;
+		}
+		return $allowed && !self::$stopping && self::$channel_authorizer === $policy
+			&& self::hasConnectionRevision($socket, $revision);
+	}
+
+	/**
 	 * Remove a connection from one channel without closing it.
 	 * @param string $channel Case-sensitive channel name.
 	 * @param int|string|null $connection_id Explicit target, or current connection.
@@ -1262,6 +1343,93 @@ final class OWebsocket {
 			return;
 		}
 		self::deliverAuthenticated(array_values(self::$connection_objects), $json);
+	}
+
+	/**
+	 * Deliver protected JSON to a channel after fresh credentials and permissions.
+	 * @param string $channel Case-sensitive channel name.
+	 * @param string $json JSON payload.
+	 * @throws \InvalidArgumentException If the channel name is invalid.
+	 * @return int Number of successful transport send calls, not acknowledgements.
+	 */
+	public static function sendToChannel(string $channel, string $json): int {
+		return self::sendToChannels([$channel], $json);
+	}
+
+	/**
+	 * Deliver once per exact socket across the union of selected channels.
+	 * All channel names are checked before any side effects. Snapshot association
+	 * revisions and membership lifetimes before invoking any application callback.
+	 * A recipient must still belong to an original selected channel and be allowed
+	 * by the current policy for at least one such channel. No authorization cache.
+	 * @param list<string> $channels Case-sensitive channel names.
+	 * @param string $json JSON payload.
+	 * @throws \InvalidArgumentException If the channel list or any name is invalid.
+	 * @return int Number of successful transport send calls.
+	 */
+	public static function sendToChannels(array $channels, string $json): int {
+		if (!array_is_list($channels)) {
+			throw new \InvalidArgumentException('Invalid WebSocket channel list.');
+		}
+		$unique = [];
+		foreach ($channels as $channel) {
+			if (!is_string($channel)) {
+				throw new \InvalidArgumentException('Invalid WebSocket channel name.');
+			}
+			OWebsocketChannelRegistry::validateName($channel);
+			$unique[$channel] = true;
+		}
+		$policy = self::$channel_authorizer;
+		$validator = self::$validate_method;
+		$registry = self::$channel_registry;
+		if ($policy === null || $registry === null || self::$authorizing_channel || self::$stopping
+			|| !self::isValidJson($json)) {
+			return 0;
+		}
+		$recipients = [];
+		foreach (array_keys($unique) as $channel) {
+			foreach ($registry->members($channel) as $socket) {
+				if (!self::isRegisteredConnection($socket)) {
+					continue;
+				}
+				$entry = self::$connections[$socket->resourceId];
+				if ($entry['user_id'] === null || $entry['token'] === null || trim($entry['token']) === '') {
+					continue;
+				}
+				$key = spl_object_id($socket);
+				$recipients[$key] ??= ['socket' => $socket, 'revision' => $entry['revision'], 'memberships' => []];
+				$recipients[$key]['memberships'][$channel] = $registry->membershipStamp($channel, $socket);
+			}
+		}
+		$sent = 0;
+		foreach ($recipients as $recipient) {
+			if (self::$stopping || self::$channel_authorizer !== $policy || self::$validate_method !== $validator
+				|| self::$channel_registry !== $registry) {
+				break;
+			}
+			$socket = $recipient['socket'];
+			$revision = $recipient['revision'];
+			$memberships = array_filter($recipient['memberships'], static fn (object $stamp, string $channel): bool =>
+				$registry->membershipStamp($channel, $socket) === $stamp, ARRAY_FILTER_USE_BOTH);
+			if ($memberships === [] || !self::validateConnection($socket, $revision) || self::$validate_method !== $validator) {
+				continue;
+			}
+			foreach ($memberships as $channel => $stamp) {
+				if (self::$channel_registry !== $registry || $registry->membershipStamp($channel, $socket) !== $stamp
+					|| self::$validate_method !== $validator) {
+					continue;
+				}
+				if (self::authorizeChannel($policy, $channel, $socket, $revision)
+					&& self::$validate_method === $validator && self::$channel_registry === $registry
+					&& $registry->membershipStamp($channel, $socket) === $stamp) {
+					if (self::deliver($socket, $json)) {
+						$sent++;
+					}
+					break;
+				}
+			}
+		}
+		return $sent;
 	}
 
 	/**

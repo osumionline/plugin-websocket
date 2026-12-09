@@ -7,6 +7,7 @@ use Osumi\OsumiFramework\Web\ORequest;
 
 /** Test-only protected action restricted to a fixed synthetic room. */
 final class ChannelProbeComponent {
+    public static bool $denyAdmin = false;
     /**
      * Exercise membership operations on the caller and return aggregate counts.
      * @param ORequest $request Incoming request.
@@ -14,8 +15,23 @@ final class ChannelProbeComponent {
      */
     public function render(ORequest $request): string {
         $operation = $request->getParamString('operation', 'status');
+        if ($operation === 'push') {
+            if ((OWebsocket::getUserData()['id'] ?? null) !== 8) {
+                return '{"status":"error","error":"unauthorized"}';
+            }
+            self::$denyAdmin = true;
+            OutboundProbeComponent::$expired = true;
+            OWebsocket::addTimer(0.01, static function (): void {
+                OWebsocket::sendToChannels(['room:12', 'room:25', 'room:12'], '{"event":"channel"}');
+                // Public marker demonstrates that denied peers received no protected push.
+                OWebsocket::broadcast('{"event":"marker"}');
+            });
+            return '{"status":"ok"}';
+        }
         $changed = match ($operation) {
             'join' => OWebsocket::joinChannel('room:12'),
+            'authorized-join' => OWebsocket::joinAuthorizedChannel('room:12'),
+            'authorized-extra' => OWebsocket::joinAuthorizedChannel('room:25'),
             'leave' => OWebsocket::leaveChannel('room:12'),
             default => false,
         };

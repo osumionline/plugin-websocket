@@ -66,6 +66,8 @@ abstract class WebsocketTestCase extends TestCase {
         foreach ([
             'lifecycle_registry' => null,
             'channel_registry' => null,
+            'channel_authorizer' => null,
+            'authorizing_channel' => false,
             'server' => null,
             'stopping' => false,
             'validate_method' => null,

@@ -10,7 +10,7 @@ final class OWebsocketChannelRegistry {
     /** @var array<string, array<int, ConnectionInterface>> Channel to exact socket objects. */
     private array $channels = [];
 
-    /** @var array<int, array<string, true>> Socket object identity to channels. */
+    /** @var array<int, array<string, object>> Socket object identity to membership stamps. */
     private array $memberships = [];
 
     private int $membership_count = 0;
@@ -40,7 +40,7 @@ final class OWebsocketChannelRegistry {
             return false;
         }
         $this->channels[$channel][$key] = $socket;
-        $this->memberships[$key][$channel] = true;
+        $this->memberships[$key][$channel] = new \stdClass();
         $this->membership_count++;
         return true;
     }
@@ -91,6 +91,20 @@ final class OWebsocketChannelRegistry {
     public function members(string $channel): array {
         self::validateName($channel);
         return array_values($this->channels[$channel] ?? []);
+    }
+
+    /**
+     * Capture the exact lifetime of a membership, including leave/rejoin cycles.
+     * @param string $channel Validated channel name.
+     * @param ConnectionInterface $socket Exact socket.
+     * @return object|null Membership stamp, or null when absent.
+     */
+    public function membershipStamp(string $channel, ConnectionInterface $socket): ?object {
+        $key = spl_object_id($socket);
+        if (($this->channels[$channel][$key] ?? null) !== $socket) {
+            return null;
+        }
+        return $this->memberships[$key][$channel];
     }
 
     /**
