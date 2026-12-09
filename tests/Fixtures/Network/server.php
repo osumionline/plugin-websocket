@@ -8,6 +8,7 @@ use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LifecycleProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ConnectionCountComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\SessionProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Ofw\CounterComponent;
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -29,6 +30,7 @@ try {
     OWebsocketAction::register('login', LoginComponent::class);
     OWebsocketAction::register('connection-count', ConnectionCountComponent::class);
     OWebsocketAction::register('timer-probe', TimerProbeComponent::class, true);
+    OWebsocketAction::register('session-probe', SessionProbeComponent::class, true);
     OWebsocketAction::register('lifecycle-probe', LifecycleProbeComponent::class, true);
     foreach (OWebsocketLifecycleEvent::cases() as $event) {
         OWebsocket::on($event, LifecycleProbeComponent::observe(...));
@@ -37,7 +39,8 @@ try {
         TimerProbeComponent::$startup_runs++;
     });
     OWebsocket::setValidateMethod(static fn (string $token): ?array => match ($token) {
-        'fixture-a' => ['id' => 7],
+        'fixture-a' => ['id' => 7, 'session' => 'first'],
+        'fixture-a2' => ['id' => 7, 'session' => 'second'],
         'fixture-b' => ['id' => 8],
         default => null,
     });

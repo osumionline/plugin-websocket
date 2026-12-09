@@ -12,20 +12,6 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('legacy')]
 final class OWebsocketLegacyTest extends WebsocketTestCase {
     /**
-     * Characterize WS-04: a second session overwrites the first session token.
-     *
-     * @return void
-     */
-    public function testSharedTokenIsOverwritten(): void {
-        $this->connect(1);
-        OWebsocket::setUserData(7, 'fixture-a');
-        $this->connect(2);
-        OWebsocket::setUserData(7, 'fixture-b');
-        OWebsocket::setCurrentConnectionId(1);
-        self::assertSame('fixture-b', OWebsocket::getUserData()['token']);
-    }
-
-    /**
      * Characterize WS-04: broadcast checks association, not token validity.
      *
      * @return void
@@ -55,17 +41,6 @@ final class OWebsocketLegacyTest extends WebsocketTestCase {
         OWebsocketAction::register('private', EchoComponent::class, true);
         OWebsocket::handleMessage('{"action":"private","data":{}}');
         self::assertSame(2, $calls);
-    }
-
-    /**
-     * Characterize WS-07: diagnostic output currently includes credentials.
-     *
-     * @return void
-     */
-    public function testDebugIncludesToken(): void {
-        $this->connect(1);
-        OWebsocket::setUserData(7, 'fake-secret-never-real');
-        self::assertStringContainsString('fake-secret-never-real', OWebsocket::getDebugInfo());
     }
 
     /**

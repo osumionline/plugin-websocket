@@ -46,7 +46,9 @@ final class OWebsocket {
 	/**
 	 * @var array<int|string, array{
 	 *   id:int|string,
-	 *   user_id:int|string|null
+	 *   user_id:int|string|null,
+	 *   token:string|null,
+	 *   data:array<string, mixed>
 	 * }>
 	 */
 	private static array $connections = [];
@@ -59,7 +61,6 @@ final class OWebsocket {
 	/**
 	 * @var array<int|string, array{
 	 *   id:int|string,
-	 *   token:string,
 	 *   connections:array<int|string>,
 	 *   data:array<string, mixed>
 	 * }>
@@ -405,7 +406,9 @@ final class OWebsocket {
 
 		self::$connections[$connection_id] = [
 			'id' => $connection_id,
-			'user_id' => null
+			'user_id' => null,
+			'token' => null,
+			'data' => []
 		];
 
 		self::$connection_objects[$connection_id] = $connection;
@@ -604,7 +607,11 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Associate current connection with a user
+	 * Associate current connection with a user and its own credentials.
+	 * This trusted application API does not validate the token.
+	 * Session metadata is merged only while identity and token are unchanged.
+	 * The separate user-level metadata view is retained for compatibility;
+	 * do not use that view to authorize individual sessions.
 	 *
 	 * @param int|string $id User identifier
 	 *
@@ -636,6 +643,8 @@ final class OWebsocket {
 		// Preserve the identifier already stored in the user index.
 		$id = self::$users[$id]['id'] ?? $id;
 		$previous_user_id = self::$connections[$current_connection_id]['user_id'];
+		$previous_token = self::$connections[$current_connection_id]['token'];
+		$previous_data = self::$connections[$current_connection_id]['data'];
 		$events = [];
 		if ($previous_user_id !== $id) {
 			self::detachUserConnection($current_connection_id, $previous_user_id);
@@ -650,13 +659,11 @@ final class OWebsocket {
 		if (!array_key_exists($id, self::$users)) {
 			self::$users[$id] = [
 				'id' => $id,
-				'token' => $token,
 				'connections' => [],
 				'data' => $data
 			];
 		}
 		else {
-			self::$users[$id]['token'] = $token;
 			self::$users[$id]['data'] = array_merge(self::$users[$id]['data'], $data);
 		}
 
@@ -665,6 +672,9 @@ final class OWebsocket {
 		}
 
 		self::$connections[$current_connection_id]['user_id'] = $id;
+		self::$connections[$current_connection_id]['token'] = $token;
+		self::$connections[$current_connection_id]['data'] = $previous_user_id === $id && $previous_token === $token
+			? array_merge($previous_data, $data) : $data;
 		self::debug(sprintf('Connection %s associated with user %s.', strval($current_connection_id), strval($id)));
 		if ($previous_user_id !== $id) {
 			$events[] = new OWebsocketLifecycleNotification(
@@ -676,44 +686,28 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Get user data
+	 * Return connection-local identity, token and metadata without an explicit ID.
+	 * With a user ID, return the legacy shared metadata view without credentials.
+	 * The latter is not a session identity and must not be used for authorization.
 	 *
-	 * If id is null, current connection user data will be returned.
-	 *
-	 * @param int|string|null $id User identifier or null for current user
-	 *
-	 * @return ?array<string, mixed> User data or null if not found
+	 * @param int|string|null $id Explicit user identifier, or null for current connection.
+	 * @return ?array<string, mixed> User data, or null if not associated.
 	 */
 	public static function getUserData(int|string|null $id = null): ?array {
-		if (is_null($id)) {
-			$current_connection_id = self::getCurrentConnectionId();
-
-			if (is_null($current_connection_id)) {
-				return null;
-			}
-
-			if (!array_key_exists($current_connection_id, self::$connections)) {
-				return null;
-			}
-
-			$id = self::$connections[$current_connection_id]['user_id'];
-
-			if (is_null($id)) {
-				return null;
-			}
+		if ($id !== null) {
+			$user = self::$users[$id] ?? null;
+			return $user === null ? null : array_merge(['id' => $user['id']], $user['data']);
 		}
 
-		if (!array_key_exists($id, self::$users)) {
+		$current = self::$current_connection_id;
+		$connection = $current === null ? null : (self::$connections[$current] ?? null);
+		if ($connection === null || $connection['user_id'] === null) {
 			return null;
 		}
-
-		return array_merge(
-			[
-				'id' => self::$users[$id]['id'],
-				'token' => self::$users[$id]['token']
-			],
-			self::$users[$id]['data']
-		);
+		return array_merge([
+			'id' => $connection['user_id'],
+			'token' => $connection['token'],
+		], $connection['data']);
 	}
 
 	/**
@@ -901,16 +895,15 @@ final class OWebsocket {
 
 		$sent = 0;
 
-		foreach (self::$users as $user) {
-			if ($user['token'] === '') {
+		// This legacy eligibility check is connection-local now. Credential
+		// revalidation for protected outbound delivery is implemented in hito 3.4.
+		foreach (self::$connections as $connection_id => $connection) {
+			if ($connection['user_id'] === null || $connection['token'] === null || $connection['token'] === '') {
 				continue;
 			}
-
-			foreach ($user['connections'] as $connection_id) {
-				if (array_key_exists($connection_id, self::$connection_objects)) {
-					self::$connection_objects[$connection_id]->send($json);
-					$sent++;
-				}
+			if (isset(self::$connection_objects[$connection_id])) {
+				self::$connection_objects[$connection_id]->send($json);
+				$sent++;
 			}
 		}
 
@@ -1110,10 +1103,18 @@ final class OWebsocket {
 			];
 		}
 
+		$debug_users = [];
+		foreach (self::$users as $user_id => $user) {
+			$debug_users[$user_id] = [
+				'id' => $user['id'],
+				'connections' => $user['connections']
+			];
+		}
+
 		$debug_info = [
 			'current_connection_id' => self::$current_connection_id,
 			'connections' => $debug_connections,
-			'users' => self::$users,
+			'users' => $debug_users,
 			'actions' => OWebsocketAction::getAll()
 		];
 

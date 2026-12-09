@@ -96,6 +96,22 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Two real connections of the same user retain independently validated metadata.
+     * @return void
+     */
+    public function testSameUserSessionsRemainIndependent(): void {
+        $first = $this->client();
+        $second = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['id' => 7, 'session' => 'first'], $first->request('session-probe'));
+        self::assertSame(['id' => 7, 'session' => 'second'], $second->request('session-probe'));
+        self::assertSame(['id' => 7, 'session' => 'first'], $first->request('session-probe'));
+        $second->close();
+        self::assertSame(['id' => 7, 'session' => 'first'], $first->request('session-probe'));
+    }
+
+    /**
      * Ratchet responds to a protocol ping without dispatching a JSON action.
      * @return void
      */
