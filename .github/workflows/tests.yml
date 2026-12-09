@@ -15,12 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - php: '8.2'
-            ofw: '9.0.0'
-          - php: '8.3'
-            ofw: '9.0.0'
-          - php: '8.4'
-            ofw: '9.0.0'
           - php: '8.5'
             ofw: '9.12.1'
           - php: '8.6'

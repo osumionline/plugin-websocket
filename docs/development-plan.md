@@ -59,7 +59,7 @@ No se han realizado pruebas de ejecución, carga ni compatibilidad efectiva. Inv
 
 ## 3. Principios y alcance
 
-- Mantener OFW 9 y la compatibilidad pública existente en la medida posible; no elevar PHP mínimo sin causa demostrada.
+- Mantener la API pública existente en la medida posible. Por decisión del usuario en el bloque 1.2, PHP >=8.5 y OFW ^9.12.1 son los mínimos; no mantener compatibilidad con versiones anteriores.
 - Mantener Ratchet como punto de partida, revisando versiones, mantenimiento, vulnerabilidades y compatibilidad real de sus dependencias transitivas antes de decidir cambios.
 - No implementar RFC 6455 manualmente ni reemplazar el framework.
 - Mantener los componentes HTTP/WebSocket ligeros; el negocio permanece en servicios de la aplicación.
@@ -147,9 +147,9 @@ No fijar aún el protocolo de eventos del juego, el esquema de outbox, el interv
 
 ## 6. Compatibilidad con OFW 9 y OFW 10
 
-OFW 9.12.1 es la referencia inicial de ApiVoid. El plugin declara actualmente ^9.0, por lo que conservar ese rango exige comprobar las APIs que se utilizan; si se necesita una versión 9.x más reciente, justificar y actualizar la restricción y las notas de migración. No afirmar compatibilidad con todas las versiones sin verificar.
+OFW 9.12.1 es la referencia inicial de ApiVoid y la versión mínima acordada para el plugin actualizado. Se declara ^9.12.1 y PHP >=8.5. La versión 1.0.1 publicada declaraba ^9.0 y PHP >=8.2; el aumento de mínimos es una incompatibilidad de plataforma que debe documentarse en la guía de migración y revisarse al decidir el versionado de la release. No afirmar compatibilidad con versiones futuras sin verificar.
 
-OFW 10 se está desarrollando con objetivo de compatibilidad hacia atrás y PHP >=8.6. Su soporte nativo WebSocket está previsto para una fase posterior. La restricción ^9.0 actual impide resolver OFW 10 aunque el código sea compatible. Solo ampliar a `^9.0 || ^10.0` (o rangos efectivamente probados) cuando una versión de OFW 10 esté disponible y la matriz de pruebas pase. Si aún no está publicada, no bloquear 1.1.0: registrar una revisión posterior de compatibilidad. Comprobar especialmente ORequest, OComponent, OTask, configuración, autoload y vida útil de objetos. La actualización del framework y la posterior sustitución del transporte son dos cambios distintos.
+OFW 10 se está desarrollando con objetivo de compatibilidad hacia atrás y PHP >=8.6. Su soporte nativo WebSocket está previsto para una fase posterior. La restricción ^9.12.1 impide resolver OFW 10 aunque el código sea compatible. Solo ampliar a `^9.12.1 || ^10.0` (o rangos efectivamente probados) cuando una versión de OFW 10 esté disponible y la matriz de pruebas pase. Si aún no está publicada, no bloquear 1.1.0: registrar una revisión posterior de compatibilidad. Comprobar especialmente ORequest, OComponent, OTask, configuración, autoload y vida útil de objetos. La actualización del framework y la posterior sustitución del transporte son dos cambios distintos.
 
 La librería no tiene que anticipar una API nativa de OFW 10.3 todavía no definida. Documentar las decisiones reutilizables para ese futuro desarrollo.
 
@@ -170,7 +170,7 @@ Reordenar hitos si la auditoría demuestra dependencias distintas, explicando lo
 
 ## 8. Estrategia de pruebas
 
-Usar PHPUnit en versión compatible con cada PHP soportado; no imponer PHPUnit 13 a PHP 8.2 sin comprobar requisitos. Utilizar dependencias de desarrollo y una matriz CI coherente. Tests unitarios con reloj/loop/conexiones simulados cuando resulte adecuado, y tests de integración con un proceso Ratchet real en puerto local libre. No depender de esperas largas ni de servicios públicos. Definir timeouts acotados y limpieza garantizada de procesos.
+Usar PHPUnit ^13.4 con PHP 8.5 y 8.6. Utilizar dependencias de desarrollo y una matriz CI coherente. Tests unitarios con reloj/loop/conexiones simulados cuando resulte adecuado, y tests de integración con un proceso Ratchet real en puerto local libre. No depender de esperas largas ni de servicios públicos. Definir timeouts acotados y limpieza garantizada de procesos.
 
 | Área | Casos mínimos |
 |---|---|
@@ -214,15 +214,15 @@ Utilizar este documento como punto de partida, no como sustituto del código act
 - Base: `main`, commit `48864613c0f3cd12f7a1da45e50f75825b199b1a`, etiqueta `v1.0.1`; release GitHub del 6 de abril de 2026. Packagist también muestra 1.0.1 (https://packagist.org/packages/osumionline/plugin-websocket).
 - Se mantiene la versión objetivo 1.1.0, sujeta a que los cambios incompatibles necesarios sean discutidos antes de publicarla.
 - Mantener la fachada estática pública `OWebsocket` y extraer responsabilidades internas según sea necesario. Mantener Ratchet de partida; valorar composición directa de sus componentes para evitar el servidor Flash auxiliar de `App`, distinguir bind de host HTTP y controlar el loop.
-- Los diez requisitos WS-01 a WS-10 quedan incluidos en el alcance propuesto, también los canales. No incluir lógica de juego ni worker/intervalo de consultas obligatorio. Mantener PHP >=8.2 y OFW ^9.0 mientras la matriz lo permita; OFW 10 pendiente de verificación.
+- Los diez requisitos WS-01 a WS-10 quedan incluidos en el alcance propuesto, también los canales. No incluir lógica de juego ni worker/intervalo de consultas obligatorio. La propuesta inicial era mantener PHP >=8.2 y OFW ^9.0; queda sustituida por la decisión posterior del bloque 1.2 (PHP >=8.5, OFW ^9.12.1). OFW 10 pendiente de verificación.
 - Hallazgos adicionales de revisión estática: doble validación por acción protegida; validador fuera del try/catch de componentes; posible reasociación de identidad a partir de la validación; llamada a método privado `debug()` desde handler anónimo; `data: []` admitido; argumentos del constructor de ORequest distintos en 9.0.0 y 9.12.1; `render()` en 9.12.1 puede devolver OStreamResponse. Ratchet App activa keepalive de 30 s, sin tolerancia independiente en su API. OriginCheck usa principalmente el host, no una comparación de origen completo. Estos hallazgos requieren pruebas donde corresponda.
 
 ### Hito 1 — Infraestructura y caracterización (en curso)
 
 | Bloque | Estado |
 |---|---|
-| 1.1 Composer, PHPUnit, CI y pruebas unitarias | Preparado para ejecutar y subir por el usuario; pendiente de resultados |
-| 1.2 Integración con OFW real | Pendiente |
+| 1.1 Composer, PHPUnit, CI y pruebas unitarias | Cerrado: tests locales confirmados por el usuario y CI verde |
+| 1.2 Integración con OFW real | Corrección entregada; pendiente de repetir pruebas y CI |
 | 1.3 Integración Ratchet real y reproducción de errores | Pendiente |
 
 **Bloque 1.1:** no se cambia `src/` ni se incrementa la versión. Composer declara PHPUnit `^11.5 || ^12.5 || ^13.0`, autoload-dev de tests y scripts `test` (excluye grupo legacy) y `test:legacy` (solo legacy). La matriz CI fija OFW 9.0.0 en PHP 8.2/8.3/8.4 y 9.12.1 en PHP 8.5/8.6, usando Composer para resolver las demás dependencias. Se excluye composer.lock del repositorio de esta librería para resolver cada combinación desde cero. El plugin Composer de migraciones `osumionline/plugin-updater` se desactiva en el proyecto raíz del plugin WebSocket: los tests no deben migrar ninguna aplicación; esto no modifica el comportamiento de Composer en las aplicaciones consumidoras.
@@ -245,3 +245,28 @@ La auditoría se debe revisar sin desactivar bloqueos de seguridad. Registrar ve
 
 **Validación de la entrega:** lint de los archivos PHP añadidos superado en PHP 8.4.24. No ha sido posible instalar dependencias ni ejecutar PHPUnit en el entorno de preparación (no hay Composer ni acceso a red). CI, ejecución real y auditoría de dependencias pendientes. No se han hecho commits remotos. Próximo paso: usuario ejecuta ambos grupos, comprueba CI y comunica resultados; después avanzar al bloque 1.2.
 
+
+
+### Bloque 1.1 — Cierre
+
+El usuario confirma que todas las pruebas y tests han pasado. Cambios subidos en `main`, commit `3a2cd98042f3bbf94cad4c3325cfea40f26bb865`; ejecución de GitHub Actions concluida con éxito: https://github.com/osumionline/plugin-websocket/actions/runs/48269317025. No se dispone del detalle de `composer audit` en la conversación; no afirmar ausencia de avisos de seguridad sin esa salida.
+
+### Bloque 1.2 — Integración con OFW real
+
+Se añade la suite `Integration` al XML de PHPUnit, manteniendo los scripts y la matriz del bloque anterior. Once casos nuevos (diez de regresión y uno legacy): lectura del Config.json real mediante OConfig, ausencia de configuración, carga de acciones desde la ruta de aplicación, carga repetida, archivo ausente, renderizado nativo de plantilla JSON, aislamiento de componentes y peticiones sucesivas, identidad en dos conexiones distintas, rechazo anónimo y recuperación tras excepción. Se caracteriza además el fallo de despacho de componentes convencionales en versiones sin renderizador nativo.
+
+Hallazgo confirmado por código fuente: OComponent de OFW v9.0.0 no implementa `render()`, mientras que v9.12.1 sí. El plugin 1.0.1 exige este método. El rango Composer ^9.0 no demuestra compatibilidad funcional de todas las versiones, aunque los tests unitarios con dobles pasen. Los cuatro casos que requieren ejecución de un componente nativo se omiten cuando el método no existe; el caso legacy comprueba `server_error` en esas versiones y se omite si existe el método. Antes de publicar 1.1.0 determinar la versión mínima funcional y decidir si restringir Composer o implementar compatibilidad con el API antiguo. No introducir cambios de producción todavía.
+
+Fuentes: https://github.com/osumionline/framework/blob/v9.0.0/src/Core/OComponent.php y https://github.com/osumionline/framework/blob/v9.12.1/src/Core/OComponent.php. Ambas versiones de OConfig permiten leer la sección plugins del JSON y resolver el directorio app.
+
+La aplicación de prueba se crea en una ruta temporal única por test; usa OConfig, OComponent y ORequest reales, plantillas JSON y un contenedor global mínimo (no se inicia OCore ni el bootstrap completo). Se restaura el global y se elimina el directorio temporal al finalizar. La ruta única evita interferencias de require_once entre casos; no se presupone que clear() seguido de loadActions() permita recargar el mismo archivo en producción. La lectura privada de configuración se prueba mediante reflexión temporal, sin arranque de red. Las conexiones siguen siendo dobles en memoria; no se prueba aislamiento del contexto en callbacks de transporte, ni base de datos, ni fugas prolongadas. Estas pruebas quedan para los hitos correspondientes.
+
+Suite acumulada: 49 casos definidos, 43 de regresión y 6 legacy. En OFW 9.12.1 se esperan 43 regresiones ejecutadas, 5 legacy ejecutados y 1 omitido; en OFW 9.0.0, 39 regresiones ejecutadas, 4 omitidas y 6 legacy ejecutados. Estos son resultados esperados, no resultados medidos. PHP lint superado en los nuevos archivos; no se ha ejecutado PHPUnit en el entorno de preparación. Usuario ejecuta ambos grupos, sube cambios y revisa CI antes de continuar al bloque 1.3. No se ha modificado src/ ni Composer ni se ha publicado una versión nueva.
+
+### Bloque 1.2 — Corrección y nuevos mínimos
+
+El usuario comunica 43 tests de regresión, 99 aserciones y cuatro fallos (testRendersRealComponent, testDoesNotReuseComponentOrRequest, testProtectedComponentUsesCurrentIdentity y testRecoversAfterRealComponentException); legacy superado según su informe. Las cuatro respuestas esperadas de éxito se convierten en server_error. La revisión de OFW v9.12.1 identifica una causa común concreta: OComponent inicializa OLog, cuyo campo string log_file_name recibe OConfig::getLog('name'), que devuelve null si no se configura. La aplicación temporal omitía log.name, mientras que el bootstrap normal de la aplicación puede suministrarlo. Se añade log.name = websocket-fixture a la configuración de prueba. No se altera producción ni se afirma que no existan otros fallos hasta repetir la ejecución. Se añaden dos pruebas directas del renderizador y del componente que lanza una excepción para hacer visibles los errores reales de inicialización y comprobar que el fixture roto llega a run().
+
+Decisión explícita del usuario: PHP >=8.5, OFW ^9.12.1, sin compatibilidad con versiones anteriores. PHPUnit ^13.4, CI PHP 8.5 y 8.6 con OFW 9.12.1. Se elimina el test legacy de versiones sin render() y los cuatro skips condicionales correspondientes. Se mantienen los cinco legacy que caracterizan defectos propios del plugin. Suite esperada: 45 regresiones y 5 legacy, sin skips previstos. El aumento de requisitos debe figurar en CHANGELOG/migración; revisar la numeración de la release antes de publicar. Sin cambios en src/ ni incremento de versión durante este bloque. composer audit sigue pendiente de salida detallada.
+
+Validación local de la entrega: lint PHP, estructura de Composer/CI y ZIP; ejecución funcional pendiente en el entorno del usuario (PHP 8.4 disponible aquí, sin Composer). Próximo paso: composer update, composer test, composer test:legacy, composer audit, subir y revisar CI; después bloque 1.3.
