@@ -1,0 +1,247 @@
+# Osumi Framework — Plugin WebSocket 1.1.0
+
+**Documento de continuidad y propuesta de desarrollo**  
+**Fecha:** diciembre de 2026  
+**Repositorio:** https://github.com/osumionline/plugin-websocket  
+**Paquete Composer:** `osumionline/plugin-websocket`  
+**Versión de partida:** 1.0.1 declarada en el composer.json de main.  
+**Versión objetivo propuesta:** 1.1.0.
+
+## 1. Contexto y objetivo
+
+Void Universe es un juego web multijugador persistente en diseño técnico. Tendrá dos frontends Angular (Void y VoidAdmin), un backend ApiVoid basado en Osumi Framework y MariaDB. Comenzará con OFW 9.12.1 y migrará a OFW 10 cuando esté disponible y validado. OFW 10 tiene previsto incorporar WebSockets nativos en una etapa posterior (actualmente prevista para 10.3). No se debe retrasar Void Universe por ello.
+
+El objetivo de esta versión del plugin es ofrecer una infraestructura WebSocket reutilizable, segura, comprobable y extensible para aplicaciones OFW existentes. Void Universe será un consumidor, no una dependencia ni una razón para introducir reglas de juego en la librería. La experiencia obtenida podrá orientar el futuro soporte nativo.
+
+Repositorios de referencia (no modificar durante el desarrollo del plugin):
+
+- https://github.com/igorosabel/Void
+- https://github.com/igorosabel/ApiVoid
+- https://github.com/igorosabel/VoidAdmin
+- https://github.com/osumionline/framework
+
+## 2. Estado actual verificado
+
+La revisión estática previa consultó el README, composer.json y las clases principales del repositorio. El árbol consultado contiene README.md, LICENSE, composer.json y src/OWebsocket.php, src/OWebsocketAction.php y src/OWebsocketError.php. No contiene tests en dicho árbol. Volver a consultar main, tags, releases y Packagist antes de empezar; 1.0.1 es la versión declarada, no una verificación de la última publicación efectiva.
+
+Dependencias declaradas:
+
+```json
+{
+  "php": ">=8.2",
+  "cboden/ratchet": "^0.4.4",
+  "osumionline/framework": "^9.0"
+}
+```
+
+El autoload actual asigna `Osumi\\OsumiFramework\\Plugins\\` a `src/`. Se debe verificar la coherencia de namespaces del código y los ejemplos del README (se observó que los ejemplos utilizan un segmento OWebsocket adicional frente al namespace de OWebsocketAction.php).
+
+Capacidades existentes:
+
+- Arranque de Ratchet desde una task CLI OFW y configuración host, port, path y debug.
+- Registro de acciones mediante OWebsocketAction; acciones públicas y protegidas.
+- Mensajes JSON con action y data; construcción de ORequest y ejecución de componentes OFW.
+- Validador de token configurable, asociación de usuario a conexión y varias conexiones por usuario.
+- send, sendToUser, broadcast, broadcastAuthenticated, clearUserData y getDebugInfo.
+- Errores estandarizados y registro interno de conexiones.
+
+Hallazgos confirmados por lectura del código:
+
+1. start() construye Ratchet App y ejecuta run() internamente, sin exponer un mecanismo público para registrar temporizadores.
+2. Los callbacks onOpen, onMessage, onClose y onError están dentro de un handler anónimo; la aplicación no dispone de hooks públicos de ciclo de vida.
+3. La ruta utiliza `['*']` como lista de orígenes.
+4. El log de depuración incluye el mensaje entrante completo.
+5. getDebugInfo() incorpora el mapa completo de usuarios; dado que la autenticación usa tokens almacenados en esos datos, debe verificarse y eliminarse toda exposición de secretos.
+6. isAuthenticated() valida el token al comprobar acciones protegidas. No garantiza por sí solo revocación proactiva de conexiones inactivas ni autorización de envíos salientes.
+7. Los registros de conexiones son estáticos y locales al proceso CLI. Una petición PHP-FPM no puede usar sendToUser para enviar a conexiones que residen en otro proceso.
+
+No se han realizado pruebas de ejecución, carga ni compatibilidad efectiva. Investigar además gestión de estado de OFW en procesos persistentes, errores, limpieza de contexto y uso de conexiones de base de datos de larga duración. No asumir defectos adicionales sin reproducirlos.
+
+## 3. Principios y alcance
+
+- Mantener OFW 9 y la compatibilidad pública existente en la medida posible; no elevar PHP mínimo sin causa demostrada.
+- Mantener Ratchet como punto de partida, revisando versiones, mantenimiento, vulnerabilidades y compatibilidad real de sus dependencias transitivas antes de decidir cambios.
+- No implementar RFC 6455 manualmente ni reemplazar el framework.
+- Mantener los componentes HTTP/WebSocket ligeros; el negocio permanece en servicios de la aplicación.
+- No imponer MariaDB, Redis, un esquema de usuarios, JWT ni un proveedor de autenticación.
+- Preservar el carácter independiente del paquete Composer y su licencia MIT.
+- Diseñar con pocas abstracciones, nombres descriptivos en inglés, tipado estricto y PHPDoc completo en todos los métodos, incluidos privados y tests cuando proceda.
+- No utilizar el plugin como fuente de verdad de estados de negocio ni prometer entrega exactamente una vez.
+
+Los nombres de APIs y valores siguientes son propuestas a validar, no contratos ya aprobados. Si una corrección de seguridad exige romper compatibilidad, discutir y documentar el impacto y la versión adecuada antes de publicarla.
+
+## 4. Requisitos funcionales de la versión
+
+### WS-01. Event loop y temporizadores — imprescindible
+
+Permitir que la aplicación registre callbacks antes de arrancar y durante la ejecución, usando el mismo event loop que el servidor. Considerar inyección de LoopInterface o una API pequeña de temporizadores que no acople al consumidor a Ratchet. Soportar temporizadores únicos y periódicos, cancelación mediante identificador o handle y parada controlada. Validar intervalos positivos y definir el comportamiento de excepciones y reentradas. No crear un segundo loop ni usar sleep/usleep para esperar.
+
+Criterios: un temporizador puede enviar a un usuario aunque no lleguen mensajes entrantes; cancelar impide nuevas ejecuciones; excepciones de callbacks se registran sin tumbar el servidor salvo fallos fatales; los timers se liberan al parar. Los callbacks síncronos de SQL o disco bloquean el loop: deben ser breves y acotados, sin prometer asincronía inexistente.
+
+### WS-02. Ciclo de vida y contexto — imprescindible
+
+Exponer hooks genéricos de conexión abierta, autenticación/asociación, cierre, error y cierre de sesión/revocación. Definir firmas, orden y datos disponibles. Distinguir conexión física de usuario autenticado; onOpen no equivale a login. Al abrir dos pestañas, un usuario está presente una sola vez a efectos de la aplicación, que puede calcular transiciones primera/última conexión.
+
+Garantizar limpieza idempotente en cierre y error, incluso cuando el cierre provoca otro callback. Limpiar el identificador de conexión actual al salir de cada handler (try/finally); los callbacks periódicos no deben heredar el contexto de una petición anterior. Evitar exponer objetos internos mutables o tokens en eventos. Los hooks de aplicación no deben impedir liberar recursos si lanzan excepciones.
+
+### WS-03. Heartbeat y detección de conexiones perdidas — imprescindible
+
+Evaluar el keepalive WebSocket que ofrece Ratchet y sus dependencias; utilizar ping/pong de protocolo cuando sea posible. Diferenciarlo de una acción de aplicación llamada ping. Configurar intervalo y tiempo de expiración; documentar valores iniciales y relación con timeout de Nginx. Como orientación para pruebas, 30 s de heartbeat y una tolerancia configurable de 60–90 s, ajustables antes de fijar defaults.
+
+Detectar desconexiones abruptas (red móvil, suspensión, cierre sin handshake), eliminar registros y ejecutar hooks una sola vez. No confundir socket vivo con jugador activo, conectado a efectos PvP o presente en una ubicación. Esa política corresponde a ApiVoid. La reconexión automática, backoff con jitter y resincronización se implementan en el cliente consumidor, no en el servidor PHP.
+
+### WS-04. Autenticación, caducidad y revocación — imprescindible
+
+Conservar el callback validador existente y el mecanismo de acciones protegidas. Revisar asociación/desasociación, cambios de identidad en una misma conexión, sesiones múltiples y tokens distintos de un mismo usuario. No permitir que autenticar una segunda sesión sobrescriba silenciosamente la credencial de otra; valorar almacenar autenticación por conexión y mantener índice usuario -> conexiones, conservando las APIs públicas compatibles.
+
+Permitir validación periódica configurable o un mecanismo extensible de expiración y revocación. Verificar que un usuario revocado no sigue recibiendo datos protegidos sin enviar mensajes. Distinguir revocar una conexión, una sesión y todas las conexiones de un usuario. Definir política ante errores del validador (fallar de forma segura para datos protegidos, sin filtrar detalles). Mantener validación de acciones y autorización de canales en el servidor. No imponer formato JWT ni transportar tokens en URLs; documentar autenticación inicial sobre WSS y evitar persistir secretos innecesariamente.
+
+### WS-05. Orígenes y exposición de red — imprescindible
+
+Añadir configuración explícita de orígenes permitidos; verificar cómo Ratchet interpreta host, Origin y proxy inverso. Validar esquema/host/puerto según el mecanismo utilizado y comprobar casos reales de navegador. Definir una política explícita para clientes sin Origin (no aceptar implícitamente cualquier origen). Probar lista permitida y rechazo. El control de origen no sustituye autenticación ni autorización.
+
+No introducir un cambio silencioso en instalaciones existentes: decidir si el wildcard heredado se mantiene con advertencia de configuración insegura durante 1.x o si se requiere configuración explícita y una versión mayor. Recomendar allowlist de producción y bind en loopback cuando exista proxy TLS; no fijar dominios de Void Universe en el plugin.
+
+### WS-06. Límites y protección frente a abuso — imprescindible
+
+Límites configurables de tamaño de mensaje, frecuencia por conexión y usuario, conexiones totales y, si resulta útil, conexiones por usuario y tiempo máximo sin autenticación. Considerar límites de cola saliente y consumidores lentos. Defaults y estrategia de rate limiting se decidirán tras medir; punto de partida para ensayos: 64 KiB por mensaje y 20 mensajes/s con ráfaga configurable, no parámetros de producción aprobados.
+
+Verificar dónde se puede imponer un límite real de tamaño durante el ensamblado de frames y mensajes fragmentados: rechazar después de construir un mensaje grande no evita por sí solo consumo de memoria. Usar capacidades reales de Ratchet, documentar limitaciones y no prometer protecciones inexistentes. Validar estructura JSON, profundidad, tipos de action/data, y errores de protocolo según las responsabilidades de Ratchet. Proteger también acciones públicas. Documentar códigos y comportamiento ante rechazo o cierre; no revelar excepciones internas al cliente.
+
+### WS-07. Logs y diagnóstico seguro — imprescindible
+
+No registrar mensajes completos por defecto, ni tokens, credenciales, cookies o datos de usuario sensibles. Preferir metadata: acción, conexión, identificador correlativo, resultado, duración y código de error. Redactar secretos incluso con debug habilitado. Revisar getDebugInfo() para devolver métricas y estado sanitizado, no el mapa bruto de usuarios. Mantener acceso a diagnóstico bajo autorización de la aplicación. Evitar que el debug genere una cantidad ilimitada de logs. Documentar integración con logs OFW o callback configurable, sin imponer infraestructura externa.
+
+### WS-08. Grupos y canales — deseable de alta utilidad
+
+Proporcionar asociación servidor -> conexión a grupos genéricos y envío a grupos. Posibles operaciones a discutir: joinChannel, leaveChannel, sendToChannel, getChannelConnections, removeConnectionFromAllChannels. Definir qué métodos operan sobre conexión explícita y cuáles sobre contexto actual. Una conexión puede estar en varios canales y un usuario en varias conexiones; no duplicar envíos involuntariamente cuando se seleccionan múltiples destinatarios.
+
+La aplicación decide autorización y altas/bajas; no ofrecer una acción pública que permita al navegador unirse a un canal arbitrario. Limpiar canales en desconexión, revocación o cambio de identidad. Definir comportamiento de canal vacío, suscripción repetida, envío a usuario ausente y fallos de envío. No persistir grupos de negocio en el plugin ni revelar sus miembros sin permiso.
+
+Ejemplos genéricos de prueba: room:12, account:45. Los canales system, planet, combat y trade de Void Universe serán responsabilidad de ApiVoid.
+
+### WS-09. Parada controlada y robustez del proceso — imprescindible
+
+Permitir detener nuevas conexiones, cancelar temporizadores, cerrar sockets limpiamente y finalizar el event loop. Evaluar SIGTERM/SIGINT cuando PCNTL esté disponible y documentar alternativas y requisitos de plataforma. Parada acotada; las operaciones de negocio deben sobrevivir fuera del proceso. Definir start/stop repetidos y reset de estado para tests; no borrar registros de acciones sin intención explícita. Evitar que un fallo en un destinatario interrumpa todo un broadcast. Verificar uso de memoria, referencias estáticas, componentes por petición y recursos abiertos durante ejecución prolongada.
+
+Documentar ejecución mediante systemd, usuario de servicio no privilegiado, reinicio, logs y proxy Nginx con Upgrade/Connection, HTTP/1.1 y timeout adecuado. No modificar Plesk ni desplegar nada durante este trabajo.
+
+### WS-10. Extensibilidad y distribución desde otros procesos — imprescindible como capacidad, no como broker
+
+El plugin debe permitir que un callback periódico o un adaptador de aplicación consuma eventos externos y utilice el envío por usuario/canal sin conexión entrante activa. No implementar un broker obligatorio ni hacer que sendToUser parezca funcionar desde PHP-FPM. Documentar explícitamente el alcance local al proceso.
+
+Proporcionar un ejemplo de integración genérico con una fuente de eventos simulada o inyectable. Una futura integración Redis, socket Unix o cola SQL podrá construirse sobre los hooks y timers sin cambiar las acciones existentes. Si se propone una interfaz de fuente externa, justificarla y mantenerla mínima; no es obligatorio crear un sistema de plugins dentro del plugin.
+
+## 5. Integración prevista en ApiVoid (fuera de alcance de la librería)
+
+- REST/HTTPS para consultas y comandos autorizados de juego; WSS para avisos, presencia, combate, comercio directo y comunicaciones. No transmitir coordenadas cada frame; los clientes animan a partir de estado y fechas del servidor.
+- PHP-FPM y tasks CLI registran cambios persistentes y eventos. El servidor Ratchet vive en un proceso CLI independiente.
+- Propuesta inicial: transactional outbox en MariaDB, con escritura del evento en la misma transacción de negocio; el servidor WebSocket consulta lotes acotados con un timer de 250–500 ms como punto de partida sujeto a medición.
+- El consumidor reclama/procesa eventos sin mantener bloqueos de BD mientras envía; decidir reintentos, retención, orden, identificadores, deduplicación, concurrencia, caída tras envío y reconexión en T07. Marcar distribuido no significa recibido. Los datos persistentes de notificaciones son distintos de la cola de transporte. No introducir Redis inicialmente.
+- El frontend se resincroniza mediante REST al reconectar o detectar un hueco. Los eventos son avisos de cambios confirmados, nunca la única copia del estado.
+- Separar contrato propio de publicación de eventos y adaptador de transporte. Los servicios escriben al outbox; un dispatcher consume y usa el adaptador WebSocket. El adaptador inicial usa este plugin y el futuro podrá usar OFW 10 nativo. Evitar que los servicios invoquen directamente OWebsocket.
+- Nginx sirve `https://apivoid.osumi.es/api/...` y `wss://apivoid.osumi.es/ws`; el puerto interno (ejemplo 8080) se elegirá durante despliegue. El proceso se supervisa mediante systemd.
+- Presencia, reglas PvP/Nul, autenticación de jugadores, moderación, grupos de juego y motor de acciones se diseñarán en Void Universe, no aquí.
+
+No fijar aún el protocolo de eventos del juego, el esquema de outbox, el intervalo final, la política de presencia ni la estrategia de escalado multiproceso. T07 y T06 concretarán estos detalles.
+
+## 6. Compatibilidad con OFW 9 y OFW 10
+
+OFW 9.12.1 es la referencia inicial de ApiVoid. El plugin declara actualmente ^9.0, por lo que conservar ese rango exige comprobar las APIs que se utilizan; si se necesita una versión 9.x más reciente, justificar y actualizar la restricción y las notas de migración. No afirmar compatibilidad con todas las versiones sin verificar.
+
+OFW 10 se está desarrollando con objetivo de compatibilidad hacia atrás y PHP >=8.6. Su soporte nativo WebSocket está previsto para una fase posterior. La restricción ^9.0 actual impide resolver OFW 10 aunque el código sea compatible. Solo ampliar a `^9.0 || ^10.0` (o rangos efectivamente probados) cuando una versión de OFW 10 esté disponible y la matriz de pruebas pase. Si aún no está publicada, no bloquear 1.1.0: registrar una revisión posterior de compatibilidad. Comprobar especialmente ORequest, OComponent, OTask, configuración, autoload y vida útil de objetos. La actualización del framework y la posterior sustitución del transporte son dos cambios distintos.
+
+La librería no tiene que anticipar una API nativa de OFW 10.3 todavía no definida. Documentar las decisiones reutilizables para ese futuro desarrollo.
+
+## 7. Plan de ejecución por hitos
+
+| Hito | Trabajo | Criterio de cierre |
+|---|---|---|
+| 0 | Auditar main, publicación, APIs, dependencias, compatibilidad y namespaces; acordar alcance y versión | Inventario real y plan consensuado; sin cambios de código prematuros |
+| 1 | Añadir infraestructura de tests y caracterizar comportamiento 1.0.1 | Suite de regresión ejecutable; baseline conocida |
+| 2 | Refactor mínimo del servidor, loop, timers, lifecycle y parada | WS-01, WS-02 y WS-09 comprobados |
+| 3 | Autenticación, sesiones, heartbeat | WS-03 y WS-04 comprobados, incluidas múltiples conexiones y revocación |
+| 4 | Orígenes, límites, logs y diagnóstico | WS-05 a WS-07 comprobados; decisiones de compatibilidad explícitas |
+| 5 | Canales y extensibilidad para eventos externos | WS-08 y WS-10 comprobados, ejemplo sin mensajes entrantes |
+| 6 | Integración, pruebas prolongadas, rendimiento y compatibilidad | Resultados reproducibles y limitaciones documentadas |
+| 7 | README, docs, changelog, migración y release | Paquete probado, publicación autorizada por el usuario |
+
+Reordenar hitos si la auditoría demuestra dependencias distintas, explicando los cambios. Cada hito se revisa con el usuario antes de avanzar. No crear commits o publicar en nombre del usuario.
+
+## 8. Estrategia de pruebas
+
+Usar PHPUnit en versión compatible con cada PHP soportado; no imponer PHPUnit 13 a PHP 8.2 sin comprobar requisitos. Utilizar dependencias de desarrollo y una matriz CI coherente. Tests unitarios con reloj/loop/conexiones simulados cuando resulte adecuado, y tests de integración con un proceso Ratchet real en puerto local libre. No depender de esperas largas ni de servicios públicos. Definir timeouts acotados y limpieza garantizada de procesos.
+
+| Área | Casos mínimos |
+|---|---|
+| Regresión | Acciones públicas/protegidas, JSON válido/inválido, errores, ORequest, render de componentes, API pública 1.0.1 |
+| Timers | Único, periódico, cancelar, excepciones, envío sin mensaje entrante, no heredar conexión actual |
+| Conexiones | Alta/baja, cierre abrupto, cierre tras error, limpieza idempotente, varias conexiones del usuario |
+| Autenticación | Token válido/inválido/expirado, sesiones distintas, revocación sin tráfico entrante, cambio de identidad, acceso protegido |
+| Canales | Alta repetida, baja, múltiples canales, aislamiento, revocación y desconexión, envío fuera de contexto |
+| Seguridad | Origin permitido/rechazado/ausente, límites y fragmentación, ráfagas, mensajes grandes, timeout no autenticado, debug sin secretos |
+| Robustez | Fallos de callback, validador y envío, parada, reinicio, no fuga entre peticiones, consumidores lentos |
+| Integración OFW | Arranque task, carga acciones, config, DTO/ORequest y componentes, compatibilidad de dependencias |
+| Distribución externa | Evento de fuente simulada consumido por timer y entregado al usuario correcto; ningún envío a usuario revocado |
+
+Pruebas de carga: establecer baseline antes de optimizar. Como escenario inicial de ensayo (no SLA), 10, 100 y 500 conexiones concurrentes, varias conexiones por cuenta, mensajes pequeños, broadcasts y churn de conexiones; medir latencia p50/p95/p99, CPU, RSS, conexiones, lag del event loop, errores y crecimiento de memoria tras desconectar. Hacer prueba prolongada y ciclos de parada/reinicio. Registrar PHP, OFW, Ratchet, ReactPHP, SO, límites de descriptores y hardware. Verificar restricciones del backend de loop disponible; no afirmar capacidad de miles de conexiones sin medición.
+
+## 9. Documentación y publicación
+
+Mantener README introductorio y documentación detallada en docs/ si el volumen lo justifica. Documentar instalación, configuración con defaults y seguridad, referencia de APIs, ejemplos de autenticación y canales, temporizadores, lifecycle, errores, integración externa, Nginx/systemd, limitaciones y guía de actualización desde 1.0.1. Corregir namespaces y bloques Markdown tras comprobarlos. Añadir CHANGELOG y texto de release. No incluir tokens reales en ejemplos.
+
+Antes de publicar: composer validate, instalación limpia, auditoría de dependencias (composer audit), lint, suite de tests y matriz CI, comprobación del paquete generado y ejemplos ejecutables. Revisar qué rango de PHP/OFW es realmente compatible. Actualizar metadata/versionado de forma consistente con tags y Packagist. El usuario ejecuta pruebas en su entorno, sube cambios, crea tag/release y publica o comprueba sincronización en Packagist. No afirmar publicación antes de confirmación.
+
+## 10. Definición de terminado
+
+- Requisitos imprescindibles implementados y cubiertos por pruebas; alcance final de canales acordado.
+- Compatibilidad OFW 9 verificada y cambios incompatibles declarados; OFW 10 verificado si está disponible o pendiente explícitamente.
+- No exposición conocida de credenciales en logs/diagnóstico, controles de origen y límites documentados, revocación y limpieza probadas.
+- Timers, hooks y envío externo utilizables sin lógica de Void Universe.
+- Ejemplos, documentación, changelog, guía de migración y resultados de pruebas revisados.
+- Versión publicada por el usuario y verificada. Informar a la conversación de Void Universe de versión, API definitiva, requisitos, restricciones y resultados de carga, para actualizar T07.
+
+## 11. Instrucción para retomar en una conversación independiente
+
+Utilizar este documento como punto de partida, no como sustituto del código actual. Acceder al repositorio `osumionline/plugin-websocket`, revisar su estado real y comenzar por el hito 0. Presentar los hallazgos, las posibles incompatibilidades y el plan de cambios antes de escribir código. Trabajar incrementalmente, entregando archivos o parches completos cuando corresponda. El usuario ejecutará los tests y subirá los cambios; el asistente revisará los resultados y el repositorio. No realizar commits remotos ni publicar automáticamente. No modificar OFW ni los repositorios Void durante este trabajo. Mantener este documento actualizado con decisiones, avances y pendientes para permitir continuidad entre conversaciones.
+
+---
+
+## 12. Seguimiento del desarrollo — 9 de diciembre de 2026
+
+### Hito 0 — Auditoría cerrada y propuesta aceptada
+
+- Base: `main`, commit `48864613c0f3cd12f7a1da45e50f75825b199b1a`, etiqueta `v1.0.1`; release GitHub del 6 de abril de 2026. Packagist también muestra 1.0.1 (https://packagist.org/packages/osumionline/plugin-websocket).
+- Se mantiene la versión objetivo 1.1.0, sujeta a que los cambios incompatibles necesarios sean discutidos antes de publicarla.
+- Mantener la fachada estática pública `OWebsocket` y extraer responsabilidades internas según sea necesario. Mantener Ratchet de partida; valorar composición directa de sus componentes para evitar el servidor Flash auxiliar de `App`, distinguir bind de host HTTP y controlar el loop.
+- Los diez requisitos WS-01 a WS-10 quedan incluidos en el alcance propuesto, también los canales. No incluir lógica de juego ni worker/intervalo de consultas obligatorio. Mantener PHP >=8.2 y OFW ^9.0 mientras la matriz lo permita; OFW 10 pendiente de verificación.
+- Hallazgos adicionales de revisión estática: doble validación por acción protegida; validador fuera del try/catch de componentes; posible reasociación de identidad a partir de la validación; llamada a método privado `debug()` desde handler anónimo; `data: []` admitido; argumentos del constructor de ORequest distintos en 9.0.0 y 9.12.1; `render()` en 9.12.1 puede devolver OStreamResponse. Ratchet App activa keepalive de 30 s, sin tolerancia independiente en su API. OriginCheck usa principalmente el host, no una comparación de origen completo. Estos hallazgos requieren pruebas donde corresponda.
+
+### Hito 1 — Infraestructura y caracterización (en curso)
+
+| Bloque | Estado |
+|---|---|
+| 1.1 Composer, PHPUnit, CI y pruebas unitarias | Preparado para ejecutar y subir por el usuario; pendiente de resultados |
+| 1.2 Integración con OFW real | Pendiente |
+| 1.3 Integración Ratchet real y reproducción de errores | Pendiente |
+
+**Bloque 1.1:** no se cambia `src/` ni se incrementa la versión. Composer declara PHPUnit `^11.5 || ^12.5 || ^13.0`, autoload-dev de tests y scripts `test` (excluye grupo legacy) y `test:legacy` (solo legacy). La matriz CI fija OFW 9.0.0 en PHP 8.2/8.3/8.4 y 9.12.1 en PHP 8.5/8.6, usando Composer para resolver las demás dependencias. Se excluye composer.lock del repositorio de esta librería para resolver cada combinación desde cero. El plugin Composer de migraciones `osumionline/plugin-updater` se desactiva en el proyecto raíz del plugin WebSocket: los tests no deben migrar ninguna aplicación; esto no modifica el comportamiento de Composer en las aplicaciones consumidoras.
+
+Pruebas: registro de acciones, conexiones y envíos, JSON, autenticación, errores y despacho mediante un ORequest real de la dependencia instalada y componentes mínimos sin plantilla. Se utiliza una conexión en memoria que no simula el protocolo, ni invoca callbacks al cerrar. Reset temporal de propiedades estáticas vía reflexión, sin tocar producción; sustituir por reset soportado al refactorizar. Las pruebas que dependen de la forma actual de asociación serán revisadas al cambiar la política de autenticación.
+
+El grupo `legacy` documenta cinco defectos de 1.0.1 (token compartido, broadcast tras revocación, doble validación, diagnóstico con secreto, array vacío). Son tests temporales con datos ficticios: cuando se corrija cada defecto, sustituir la expectativa insegura por la nueva expectativa segura y mover el caso al grupo de regresión. El éxito de estos tests **no** significa que la implementación sea segura. Ejecutar ambos grupos hasta que desaparezcan todos los casos legacy; retirar el script y el paso CI legacy entonces.
+
+Ejecución inicial desde la raíz:
+
+```bash
+composer validate
+composer update
+composer test
+composer test:legacy
+composer audit
+```
+
+La auditoría se debe revisar sin desactivar bloqueos de seguridad. Registrar versiones resueltas y resultados de cada entorno. `composer validate` puede avisar sobre el campo `version` heredado; se conserva por ahora. No hay publicación nueva en este bloque.
+
+**Validación de la entrega:** lint de los archivos PHP añadidos superado en PHP 8.4.24. No ha sido posible instalar dependencias ni ejecutar PHPUnit en el entorno de preparación (no hay Composer ni acceso a red). CI, ejecución real y auditoría de dependencias pendientes. No se han hecho commits remotos. Próximo paso: usuario ejecuta ambos grupos, comprueba CI y comunica resultados; después avanzar al bloque 1.2.
+

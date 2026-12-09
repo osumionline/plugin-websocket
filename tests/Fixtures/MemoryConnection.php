@@ -1,0 +1,40 @@
+<?php declare(strict_types=1);
+
+namespace Osumi\OsumiFramework\Plugins\Tests\Fixtures;
+
+use Ratchet\ConnectionInterface;
+
+/** In-memory connection double; no socket or protocol simulation. */
+final class MemoryConnection implements ConnectionInterface {
+    /** @var list<string> */
+    public array $messages = [];
+
+    public int $closeCalls = 0;
+
+    /**
+     * Create a connection with a stable resource identifier.
+     *
+     * @param int|string $resourceId Connection identifier.
+     */
+    public function __construct(public int|string $resourceId) {}
+
+    /**
+     * Capture a message sent to this connection.
+     *
+     * @param mixed $data Outgoing message.
+     * @return ConnectionInterface This connection.
+     */
+    public function send($data): ConnectionInterface {
+        $this->messages[] = (string) $data;
+        return $this;
+    }
+
+    /**
+     * Record a close request without triggering a transport callback.
+     *
+     * @return void
+     */
+    public function close(): void {
+        $this->closeCalls++;
+    }
+}
