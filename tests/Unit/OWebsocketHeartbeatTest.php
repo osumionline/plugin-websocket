@@ -214,6 +214,7 @@ final class OWebsocketHeartbeatTest extends WebsocketTestCase {
         $first = $this->connect(1);
         $second = $this->connect(2);
         $first->onSend = static function (): void { throw new RuntimeException('fixture private payload'); };
+        OWebsocket::setLogger(null); // Exercise the real default sink in an isolated file.
         $log = tempnam(sys_get_temp_dir(), 'ws-heartbeat-');
         self::assertIsString($log);
         $previousLog = ini_get('error_log');

@@ -53,6 +53,7 @@ final class OWebsocketHeartbeatServer extends WsServer {
                                 fn (FrameInterface $frame) => $this->onControlFrame($frame, $ws)
                             );
                         } catch (Throwable) {
+                            OWebsocketLogger::write('error', 'inbound_buffer_failed', 'WebSocket input buffer initialization failed.');
                             OWebsocket::closeConnectionObject($ws);
                             $this->admission?->closeAfterGrace($ws);
                         }
@@ -60,19 +61,21 @@ final class OWebsocketHeartbeatServer extends WsServer {
                 }
                 return;
             }
+            OWebsocket::debug('upgrade_capacity_denied', 'WebSocket upgrade capacity exhausted.');
             $status = '503 Service Unavailable';
         } else {
+            OWebsocket::debug('upgrade_origin_denied', 'WebSocket upgrade origin denied.');
             $status = '403 Forbidden';
         }
         try {
             $conn->send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
         } catch (Throwable) {
-            // No request contents or credentials are logged on rejection.
+            OWebsocketLogger::write('error', 'upgrade_response_failed', 'WebSocket rejection response failed.');
         } finally {
             try {
                 $conn->close();
             } catch (Throwable) {
-                // The raw transport remains tracked for server shutdown.
+                OWebsocketLogger::write('error', 'tcp_close_failed', 'TCP transport close failed after upgrade rejection.');
             }
         }
     }
@@ -95,11 +98,12 @@ final class OWebsocketHeartbeatServer extends WsServer {
             parent::onMessage($from, $msg);
         } catch (OWebsocketInboundViolation $violation) {
             if ($violation->close_code !== 0 && OWebsocket::isRegisteredConnection($ws)) {
+                OWebsocket::debug('inbound_limit_exceeded', 'WebSocket input limit exceeded.');
                 OWebsocket::rejectInboundConnection($ws, $violation);
                 $this->admission?->closeAfterGrace($ws);
             }
         } catch (Throwable) {
-            // Parser or transport failures must not abort the shared event loop.
+            OWebsocketLogger::write('error', 'inbound_processing_failed', 'WebSocket input processing failed.');
             OWebsocket::closeConnectionObject($ws);
             $this->admission?->closeAfterGrace($ws);
         }

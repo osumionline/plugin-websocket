@@ -157,6 +157,14 @@ final class OWebsocketServer {
     }
 
     /**
+     * Return transport admission counts, including sockets still closing.
+     * @return array{tcp_connections:int,upgraded_connections:int,awaiting_first_validation:int} Current quotas.
+     */
+    public function getAdmissionCounts(): array {
+        return $this->admission->getCounts();
+    }
+
+    /**
      * Release the initial authentication deadline after successful validation.
      * @param ConnectionInterface $peer Exact validated socket.
      * @return void
@@ -232,11 +240,7 @@ final class OWebsocketServer {
         try {
             $peer->close();
         } catch (Throwable) {
-            try {
-                error_log('[OWebsocket] TCP transport close failed during shutdown.');
-            } catch (Throwable) {
-                // No safe fallback channel is guaranteed.
-            }
+            OWebsocketLogger::write('error', 'tcp_close_failed', 'TCP transport close failed during shutdown.');
         }
     }
 

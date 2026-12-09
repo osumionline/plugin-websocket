@@ -137,8 +137,10 @@ final class OWebsocketAdmissionTest extends WebsocketTestCase {
         $ws = $this->upgrade($guard, $first, $this->bind($guard, $first, 1));
         $raw2 = $this->bind($guard, $second, 2);
         self::assertFalse($guard->allowsUpgrade($raw2));
+        self::assertSame(['tcp_connections' => 2, 'upgraded_connections' => 1, 'awaiting_first_validation' => 1], $guard->getCounts());
         $guard->validated($ws);
         $guard->validated($ws);
+        self::assertSame(['tcp_connections' => 2, 'upgraded_connections' => 1, 'awaiting_first_validation' => 0], $guard->getCounts());
         $ws2 = $this->upgrade($guard, $second, $raw2);
         $guard->validated($ws2);
         $raw3 = $this->bind($guard, $third, 3);
@@ -147,6 +149,7 @@ final class OWebsocketAdmissionTest extends WebsocketTestCase {
         self::assertTrue($guard->allowsUpgrade($raw3));
         $second->close();
         $third->close();
+        self::assertSame(['tcp_connections' => 0, 'upgraded_connections' => 0, 'awaiting_first_validation' => 0], $guard->getCounts());
         self::assertSame([], $loop->pending());
     }
 

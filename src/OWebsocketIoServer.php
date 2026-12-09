@@ -38,13 +38,14 @@ final class OWebsocketIoServer extends IoServer {
                 $this->admission->bind($conn, $conn->decor);
                 return;
             }
+            OWebsocket::debug('tcp_admission_denied', 'TCP admission denied.');
         } catch (Throwable) {
-            // No request or transport details are exposed on admission failure.
+            OWebsocketLogger::write('error', 'admission_failed', 'TCP admission failed.');
         }
         try {
             $conn->close();
         } catch (Throwable) {
-            // An admitted transport remains tracked for shutdown.
+            OWebsocketLogger::write('error', 'tcp_close_failed', 'TCP transport close failed after admission.');
         }
     }
 }

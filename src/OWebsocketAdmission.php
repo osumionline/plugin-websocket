@@ -61,6 +61,18 @@ final class OWebsocketAdmission {
     private readonly array $limits;
 
     /**
+     * Report occupied transport slots without exposing peer identities.
+     * @return array{tcp_connections:int,upgraded_connections:int,awaiting_first_validation:int} Current quota counts.
+     */
+    public function getCounts(): array {
+        return [
+            'tcp_connections' => count($this->peers),
+            'upgraded_connections' => $this->upgraded,
+            'awaiting_first_validation' => $this->anonymous,
+        ];
+    }
+
+    /**
      * Reserve capacity before Ratchet initializes an accepted TCP peer.
      * @param TcpConnection $peer Exact accepted transport.
      * @return bool Whether capacity was reserved.
@@ -242,6 +254,7 @@ final class OWebsocketAdmission {
                 $entry = $this->peers[$peer];
                 $entry['timer'] = null;
                 $this->peers[$peer] = $entry;
+                OWebsocket::debug('admission_timeout', 'WebSocket admission deadline expired.');
                 if ($phase === 'authentication_timeout' && $entry['ws'] !== null) {
                     // Request a protocol close first; the raw TCP slot stays reserved
                     // until close, with a bounded forced-close fallback.
@@ -258,6 +271,7 @@ final class OWebsocketAdmission {
             $this->peers[$peer] = $entry;
             return true;
         } catch (Throwable) {
+            OWebsocketLogger::write('error', 'admission_timer_failed', 'Admission timer failed.');
             $this->forceClose($peer);
             return false;
         }
@@ -282,6 +296,7 @@ final class OWebsocketAdmission {
             $entry['timer'] = $timer;
             $this->peers[$peer] = $entry;
         } catch (Throwable) {
+            OWebsocketLogger::write('error', 'admission_timer_failed', 'Admission timer failed.');
             $this->forceClose($peer);
         }
     }
@@ -309,7 +324,7 @@ final class OWebsocketAdmission {
         try {
             $peer->close();
         } catch (Throwable) {
-            // No request details or credentials are logged.
+            OWebsocketLogger::write('error', 'tcp_close_failed', 'TCP transport close failed during admission.');
         }
     }
 }

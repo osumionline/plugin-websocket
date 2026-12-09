@@ -160,6 +160,7 @@ final class OWebsocketTimerTest extends WebsocketTestCase {
      * @return void
      */
     public function testCallbackExceptionsAreIsolated(): void {
+        OWebsocket::setLogger(null); // Exercise the real default sink in an isolated file.
         $log = tempnam(sys_get_temp_dir(), 'ws-timer-');
         self::assertIsString($log);
         $previous_log = ini_get('error_log');

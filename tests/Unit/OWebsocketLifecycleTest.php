@@ -214,6 +214,7 @@ final class OWebsocketLifecycleTest extends WebsocketTestCase {
         OWebsocket::on(Event::ConnectionError, static function (Notification $event) use (&$seen): void {
             $seen[] = OWebsocket::getCurrentConnectionId();
         });
+        OWebsocket::setLogger(null); // Exercise the real default sink in an isolated file.
         $log = tempnam(sys_get_temp_dir(), 'ws-hook-');
         self::assertIsString($log);
         $previous = ini_get('error_log');

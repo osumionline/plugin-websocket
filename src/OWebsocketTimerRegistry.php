@@ -21,6 +21,14 @@ final class OWebsocketTimerRegistry {
     private array $timers = [];
 
     /**
+     * Count pending or scheduled application timers.
+     * @return int Number of registered timers.
+     */
+    public function count(): int {
+        return count($this->timers);
+    }
+
+    /**
      * Register a timer, deferring its scheduling until a loop is attached.
      *
      * @param float $interval Interval in seconds, finite and strictly positive.
@@ -157,14 +165,7 @@ final class OWebsocketTimerRegistry {
         try {
             ($entry['callback'])();
         } catch (Throwable $e) {
-            // Do not expose exception messages, callback data or stack traces.
-            // Reporting is independent of debug mode; even a logging failure
-            // must not turn a recoverable application error into a loop error.
-            try {
-                error_log(sprintf('[OWebsocket] Timer %d callback failed.', $id));
-            } catch (Throwable $logging_error) {
-                // No safe secondary reporting channel is guaranteed here.
-            }
+            OWebsocketLogger::write('error', 'timer_callback_failed', sprintf('Timer %d callback failed.', $id));
         }
     }
 }

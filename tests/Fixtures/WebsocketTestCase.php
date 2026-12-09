@@ -7,8 +7,11 @@ use Osumi\OsumiFramework\Plugins\OWebsocketAction;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
-/** Isolate the static state of the unmodified 1.0.1 implementation. */
+/** Isolate process-local state and capture plugin-owned diagnostics. */
 abstract class WebsocketTestCase extends TestCase {
+    /** @var list<array{level:string,event:string,message:string}> */
+    protected array $logs = [];
+
     /**
      * Reset state before each test.
      *
@@ -17,6 +20,10 @@ abstract class WebsocketTestCase extends TestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetWebsocket();
+        $this->logs = [];
+        OWebsocket::setLogger(function (string $level, string $event, string $message): void {
+            $this->logs[] = ['level' => $level, 'event' => $event, 'message' => $message];
+        });
     }
 
     /**
@@ -25,8 +32,12 @@ abstract class WebsocketTestCase extends TestCase {
      * @return void
      */
     protected function tearDown(): void {
-        $this->resetWebsocket();
-        parent::tearDown();
+        try {
+            $this->resetWebsocket();
+        } finally {
+            OWebsocket::setLogger(null);
+            parent::tearDown();
+        }
     }
 
     /**

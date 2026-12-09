@@ -89,10 +89,6 @@ final class OWebsocketLifecycleRegistry {
      * @return void
      */
     private function reportFailure(int $id, OWebsocketLifecycleEvent $event): void {
-        try {
-            error_log(sprintf('[OWebsocket] Lifecycle listener %d for %s failed.', $id, $event->value));
-        } catch (Throwable $logging_error) {
-            // Logging must not interrupt delivery or transport cleanup.
-        }
+        OWebsocketLogger::write('error', 'lifecycle_listener_failed', sprintf('Lifecycle listener %d for %s failed.', $id, $event->value));
     }
 }

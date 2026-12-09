@@ -88,6 +88,34 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Real transport counts distinguish logical associations from admission slots.
+     * @return void
+     */
+    public function testAggregateDiagnosticsWithRealPeers(): void {
+        $first = $this->client();
+        $second = $this->client();
+        $before = $first->request('connection-count', ['diagnostics' => true]);
+        self::assertTrue($before['running']);
+        self::assertFalse($before['stopping']);
+        self::assertSame(2, $before['connections']);
+        self::assertSame(2, $before['tcp_connections']);
+        self::assertSame(2, $before['upgraded_connections']);
+        self::assertSame(2, $before['awaiting_first_validation']);
+        self::assertSame(0, $before['associated_connections']);
+        self::assertSame(0, $before['users']);
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-a']));
+        $after = $first->request('connection-count', ['diagnostics' => true]);
+        self::assertSame(2, $after['connections']);
+        self::assertSame(2, $after['tcp_connections']);
+        self::assertSame(2, $after['upgraded_connections']);
+        self::assertSame(1, $after['awaiting_first_validation']);
+        self::assertSame(1, $after['associated_connections']);
+        self::assertSame(1, $after['users']);
+        self::assertSame(array_keys($before), array_keys($after));
+        self::assertStringNotContainsString('fixture-a', json_encode($after, JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * Protected actions reject an anonymous peer and accept an authenticated peer.
      * @return void
      */

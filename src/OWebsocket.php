@@ -184,6 +184,12 @@ final class OWebsocket {
 	 * @return void
 	 */
 	private static function emitLifecycle(array $events): void {
+		// The whole batch is committed before an observer sees its notifications.
+		if (self::$debug) {
+			foreach ($events as $event) {
+				self::debug($event->event->value, 'WebSocket lifecycle transition: ' . $event->event->value . '.');
+			}
+		}
 		self::$lifecycle_registry?->emit($events);
 	}
 
@@ -280,6 +286,21 @@ final class OWebsocket {
 	}
 
 	/**
+	 * Configure a synchronous, observation-only log sink, or restore the default.
+	 * The callback runs without an implicit connection and must not mutate server state.
+	 * Failures fall back to the default sink; nested log calls are ignored.
+	 * @param callable(string,string,string): void|null $logger Level, event code and safe message.
+	 * @return void
+	 */
+	public static function setLogger(?callable $logger): void {
+		OWebsocketLogger::setLogger($logger === null ? null : static function (string $level, string $event, string $message) use ($logger): void {
+			self::withoutConnectionContext(static function () use ($logger, $level, $event, $message): void {
+				$logger($level, $event, $message);
+			});
+		});
+	}
+
+	/**
 	 * Set token validation method
 	 *
 	 * Expected signature:
@@ -291,7 +312,7 @@ final class OWebsocket {
 	 */
 	public static function setValidateMethod(callable $validate_method): void {
 		self::$validate_method = Closure::fromCallable($validate_method);
-		self::debug('Token validation method configured.');
+		self::debug('validator_configured', 'Token validation method configured.');
 	}
 
 	/**
@@ -309,7 +330,7 @@ final class OWebsocket {
 		}
 
 		require_once $actions_file;
-		self::debug(sprintf('Websocket actions loaded from "%s".', $actions_file));
+		self::debug('actions_loaded', 'WebSocket actions loaded.');
 	}
 
 	/**
@@ -359,13 +380,9 @@ final class OWebsocket {
 			self::$debug = filter_var($config['debug'], FILTER_VALIDATE_BOOLEAN);
 		}
 
-		self::debug('Starting WebSocket server...');
-		self::debug(sprintf('Host: %s', $host));
-		self::debug(sprintf('Bind address: %s', $bind_address));
-		self::debug(sprintf('Port: %d', $port));
-		self::debug(sprintf('Path: %s', $path));
-		self::debug($heartbeat['interval'] === 0.0 ? 'Heartbeat disabled.' : sprintf('Heartbeat interval: %g s; pong timeout: %g s.', $heartbeat['interval'], $heartbeat['timeout']));
-		self::debug(sprintf('Debug mode: %s', self::$debug ? 'enabled' : 'disabled'));
+		self::debug('server_starting', 'Starting WebSocket server...');
+		self::debug('heartbeat_configured', $heartbeat['interval'] === 0.0 ? 'Heartbeat disabled.' : sprintf('Heartbeat interval: %g s; pong timeout: %g s.', $heartbeat['interval'], $heartbeat['timeout']));
+		self::debug('debug_enabled', 'Debug mode: enabled.');
 
 		$loop = Loop::get();
 		$timers->attachLoop($loop);
@@ -376,8 +393,8 @@ final class OWebsocket {
 			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
 				$server->installSignals(static function (): void { self::stop(); });
 			}
-			self::debug(sprintf('Listening on: %s', $server->getAddress()));
-			self::debug('WebSocket server is running.');
+			self::debug('server_listening', sprintf('Listening on: %s', $server->getAddress()));
+			self::debug('server_running', 'WebSocket server is running.');
 			$server->run();
 		} finally {
 			self::$stopping = true;
@@ -428,7 +445,6 @@ final class OWebsocket {
 		];
 
 		self::$connection_objects[$connection_id] = $connection;
-		self::debug(sprintf('Connection registered in memory: %s', strval($connection_id)));
 		self::emitLifecycle([new OWebsocketLifecycleNotification(
 			OWebsocketLifecycleEvent::ConnectionOpened, $connection_id, null, null, 'open'
 		)]);
@@ -544,7 +560,6 @@ final class OWebsocket {
 		if (self::$current_connection_id === $id) {
 			self::$current_connection_id = null;
 		}
-		self::debug(sprintf('Connection removed from memory: %s', strval($id)));
 		$events = [];
 		if ($reason === 'transport_error') {
 			$events[] = new OWebsocketLifecycleNotification(
@@ -662,7 +677,7 @@ final class OWebsocket {
 				try {
 					$connection->close($violation->close_code);
 				} catch (Throwable) {
-					self::debug('Transport close failed after inbound limit.');
+					OWebsocketLogger::write('error', 'transport_close_failed', 'Transport close failed after inbound limit.');
 				}
 			}
 		}
@@ -679,7 +694,7 @@ final class OWebsocket {
 		try {
 			$connection->close();
 		} catch (Throwable $e) {
-			self::debug('Transport close failed; connection was already removed.');
+			OWebsocketLogger::write('error', 'transport_close_failed', 'Transport close failed; connection was already removed.');
 		}
 	}
 
@@ -767,7 +782,6 @@ final class OWebsocket {
 		self::$connections[$current_connection_id]['data'] = !$replace_data && $previous_user_id === $id && $previous_token === $token
 			? array_merge($previous_data, $data) : $data;
 		$revision = ++self::$connections[$current_connection_id]['revision'];
-		self::debug(sprintf('Connection %s associated with user %s.', strval($current_connection_id), strval($id)));
 		if ($previous_user_id !== $id) {
 			$events[] = new OWebsocketLifecycleNotification(
 				OWebsocketLifecycleEvent::UserAssociated, $current_connection_id, $id,
@@ -1088,11 +1102,7 @@ final class OWebsocket {
 			});
 			return true;
 		} catch (Throwable $e) {
-			try {
-				error_log('[OWebsocket] Transport send failed.');
-			} catch (Throwable $logging_error) {
-				// A logging failure must not interrupt connection cleanup.
-			}
+			OWebsocketLogger::write('error', 'transport_send_failed', 'Transport send failed.');
 			self::closeConnectionObject($socket);
 			return false;
 		}
@@ -1225,11 +1235,7 @@ final class OWebsocket {
 				$result = $validator($token);
 			});
 		} catch (Throwable $e) {
-			try {
-				error_log('[OWebsocket] Token validator failed.');
-			} catch (Throwable $logging_error) {
-				// Logging must not turn a rejected credential into a loop failure.
-			}
+			OWebsocketLogger::write('error', 'validator_failed', 'Token validator failed.');
 			return null;
 		} finally {
 			self::$validating_token = false;
@@ -1255,6 +1261,7 @@ final class OWebsocket {
 	public static function handleMessage(string $message): void {
 		$envelope = OWebsocketMessageEnvelope::parse($message, self::$max_json_depth);
 		if ($envelope instanceof OWebsocketError) {
+			self::debug('message_rejected', 'Invalid message envelope.');
 			self::send(self::getErrorJson($envelope));
 			return;
 		}
@@ -1265,12 +1272,12 @@ final class OWebsocket {
 		$action_definition = OWebsocketAction::get($action);
 
 		if (is_null($action_definition)) {
-			self::debug(sprintf('Unknown action received: %s', $action));
+			self::debug('unknown_action', 'Unknown action received.');
 			self::send(self::getErrorJson(OWebsocketError::UnknownAction));
 			return;
 		}
 
-		self::debug(sprintf('Executing action "%s".', $action));
+		self::debug('action_dispatch', 'Executing WebSocket action.');
 
 		$sender_id = self::$current_connection_id;
 		$sender = $sender_id === null ? null : (self::$connection_objects[$sender_id] ?? null);
@@ -1281,6 +1288,7 @@ final class OWebsocket {
 		$validator = self::$validate_method;
 		if ($action_definition['protected']) {
 			if (!self::validateCurrentConnection()) {
+				self::debug('authorization_denied', 'Protected action denied.');
 				// Never send the error to a replacement socket or a different context.
 				if (self::$current_connection_id === $sender_id && self::isRegisteredConnection($sender)) {
 					self::send(self::getErrorJson(OWebsocketError::Unauthorized));
@@ -1294,10 +1302,11 @@ final class OWebsocket {
 			$request = self::createRequest($data);
 			$response = self::executeComponent($action_definition['component_class'], $request);
 			if (!self::isValidJson($response)) {
+				OWebsocketLogger::write('error', 'invalid_component_response', 'WebSocket component returned invalid JSON.');
 				$response = self::getErrorJson(OWebsocketError::InvalidResponse);
 			}
 		} catch (Throwable $e) {
-			self::debug('Server error while executing WebSocket action.');
+			OWebsocketLogger::write('error', 'component_failed', 'Server error while executing WebSocket action.');
 			$response = self::getErrorJson(OWebsocketError::ServerError);
 		}
 
@@ -1328,6 +1337,33 @@ final class OWebsocket {
 			],
 			[]
 		);
+	}
+
+	/**
+	 * Obtain aggregate local state without identifiers, tokens or application data.
+	 * Association is not proof of authentication; no validator is called here.
+	 * @return array{running:bool,stopping:bool,connections:int,associated_connections:int,users:int,actions:int,timers:int,tcp_connections:int,upgraded_connections:int,awaiting_first_validation:int} Current counts.
+	 */
+	public static function getDiagnostics(): array {
+		$associated = 0;
+		foreach (self::$connections as $connection) {
+			if ($connection['user_id'] !== null) {
+				$associated++;
+			}
+		}
+		return [
+			'running' => self::isRunning(),
+			'stopping' => self::$stopping,
+			'connections' => count(self::$connections),
+			'associated_connections' => $associated,
+			'users' => count(self::$users),
+			'actions' => count(OWebsocketAction::getAll()),
+			'timers' => self::$timer_registry?->count() ?? 0,
+		] + (self::$server?->getAdmissionCounts() ?? [
+			'tcp_connections' => 0,
+			'upgraded_connections' => 0,
+			'awaiting_first_validation' => 0,
+		]);
 	}
 
 	/**
@@ -1451,17 +1487,15 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Print a debug message to console if debug mode is enabled
-	 *
-	 * @param string $message Debug message
-	 *
+	 * Report a sanitized debug event only when debugging is enabled.
+	 * @internal Plugin transport diagnostic API.
+	 * @param string $event Stable event code.
+	 * @param string $message Safe diagnostic message.
 	 * @return void
 	 */
-	private static function debug(string $message): void {
-		if (!self::$debug) {
-			return;
+	public static function debug(string $event, string $message): void {
+		if (self::$debug) {
+			OWebsocketLogger::write('debug', $event, $message);
 		}
-
-		echo '[OWebsocket] ' . $message . PHP_EOL;
 	}
 }

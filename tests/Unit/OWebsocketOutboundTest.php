@@ -246,6 +246,7 @@ final class OWebsocketOutboundTest extends WebsocketTestCase {
         OWebsocket::on(Event::ConnectionError, static function (Notification $event) use (&$events): void {
             $events[] = [$event->connection_id, $event->reason, OWebsocket::getCurrentConnectionId()];
         });
+        OWebsocket::setLogger(null); // Exercise the real default sink in an isolated file.
         $log = tempnam(sys_get_temp_dir(), 'ws-outbound-');
         self::assertIsString($log);
         $previousLog = ini_get('error_log');

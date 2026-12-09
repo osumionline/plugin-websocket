@@ -82,6 +82,7 @@ final class OWebsocketAuthenticationTest extends WebsocketTestCase {
         $socket = $this->connect(1);
         OWebsocket::setUserData(7, 'fixture-token');
         $this->registerGuarded();
+        OWebsocket::setLogger(null); // Exercise the real default sink in an isolated file.
         $log = tempnam(sys_get_temp_dir(), 'ws-auth-');
         self::assertIsString($log);
         $previousLog = ini_get('error_log');

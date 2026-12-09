@@ -197,11 +197,7 @@ final class OWebsocketHeartbeat {
      */
     private function fail(ConnectionInterface $peer): void {
         $this->forget($peer);
-        try {
-            error_log('[OWebsocket] Heartbeat transport or timer failed.');
-        } catch (Throwable) {
-            // Logging must not interrupt cleanup.
-        }
+        OWebsocketLogger::write('error', 'heartbeat_failed', 'Heartbeat transport or timer failed.');
         OWebsocket::closeConnectionObject($peer);
     }
 }
