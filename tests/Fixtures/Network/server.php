@@ -6,6 +6,7 @@ use Osumi\OsumiFramework\Plugins\OWebsocketAction;
 use Osumi\OsumiFramework\Plugins\OWebsocketLifecycleEvent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LifecycleProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ConnectionCountComponent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ChannelProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\SessionProbeComponent;
@@ -33,6 +34,7 @@ try {
     OWebsocketAction::register('private-counter', CounterComponent::class, true);
     OWebsocketAction::register('login', LoginComponent::class);
     OWebsocketAction::register('connection-count', ConnectionCountComponent::class);
+    OWebsocketAction::register('channel-probe', ChannelProbeComponent::class, true);
     OWebsocketAction::register('timer-probe', TimerProbeComponent::class, true);
     OWebsocketAction::register('session-probe', SessionProbeComponent::class, true);
     OWebsocketAction::register('revocation-probe', RevocationProbeComponent::class, true);
@@ -161,7 +163,8 @@ try {
         }
         $state = json_decode(OWebsocket::getDebugInfo(), true, 512, JSON_THROW_ON_ERROR);
         if (OWebsocket::isRunning() || OWebsocket::stop() || OWebsocket::getCurrentConnectionId() !== null ||
-            $state['connections'] !== [] || $state['users'] !== []) {
+            $state['connections'] !== [] || $state['users'] !== [] ||
+            OWebsocket::getDiagnostics()['channels'] !== 0 || OWebsocket::getDiagnostics()['channel_memberships'] !== 0) {
             throw new RuntimeException('Server state leaked after start() returned.');
         }
         fwrite(STDOUT, "FIXTURE_STATE_CLEARED $run\n");

@@ -60,8 +60,10 @@ Ejemplos de códigos de evento:
 | `tcp_connections` | Cuota TCP ocupada en la ejecución actual |
 | `upgraded_connections` | Cuota de WebSocket ocupada en admisión |
 | `awaiting_first_validation` | Cuota de conexiones pendientes de primera validación |
+| `channels` | Canales no vacíos registrados en el proceso |
+| `channel_memberships` | Número total de suscripciones de conexiones a canales |
 
-Los tres últimos contadores describen las plazas reservadas por admisión y pueden incluir transportes que están cerrándose, a diferencia de los registros lógicos. Son cero sin servidor activo. El contador de timers no incluye heartbeat, admisión, shutdown ni timers de terceros. No se vuelve a validar ninguna sesión ni se consulta la BD para producir el diagnóstico. Los datos no incluyen identificadores, direcciones, tokens, nombres de acciones o metadata. No son métricas históricas de rendimiento ni se exportan automáticamente por HTTP o WebSocket.
+Los tres contadores de admisión (`tcp_connections`, `upgraded_connections`, `awaiting_first_validation`) describen las plazas reservadas por admisión y pueden incluir transportes que están cerrándose, a diferencia de los registros lógicos. Son cero sin servidor activo. El contador de timers no incluye heartbeat, admisión, shutdown ni timers de terceros. No se vuelve a validar ninguna sesión ni se consulta la BD para producir el diagnóstico. Los contadores de canales no incluyen sus nombres ni miembros. Los datos no incluyen identificadores, direcciones, tokens, nombres de acciones o metadata. No son métricas históricas de rendimiento ni se exportan automáticamente por HTTP o WebSocket.
 
 `getDebugInfo()` conserva el formato anterior, con IDs de usuarios y conexiones y acciones registradas, aunque sin credenciales ni metadata. Debe limitarse a diagnóstico interno. Ninguno de estos métodos constituye un endpoint de administración por sí mismo; corresponde a la aplicación decidir qué información exponer y a quién.
 

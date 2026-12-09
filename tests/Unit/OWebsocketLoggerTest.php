@@ -134,6 +134,7 @@ final class OWebsocketLoggerTest extends WebsocketTestCase {
             'running' => false, 'stopping' => false, 'connections' => 3,
             'associated_connections' => 2, 'users' => 1, 'actions' => 1, 'timers' => 1,
             'tcp_connections' => 0, 'upgraded_connections' => 0, 'awaiting_first_validation' => 0,
+            'channels' => 0, 'channel_memberships' => 0,
         ], OWebsocket::getDiagnostics());
         self::assertStringNotContainsString('secret-', json_encode(OWebsocket::getDiagnostics(), JSON_THROW_ON_ERROR));
         OWebsocket::revokeConnection($first->resourceId);

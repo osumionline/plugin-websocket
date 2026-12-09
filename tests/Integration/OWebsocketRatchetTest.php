@@ -116,6 +116,42 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Real sockets have independent memberships, cleared on credential rotation and TCP close.
+     * @return void
+     */
+    public function testChannelMembershipLifecycleWithRealPeers(): void {
+        $first = $this->client();
+        $second = $this->client();
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized'],
+            $first->request('channel-probe', ['operation' => 'join']));
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['changed' => true, 'joined' => true, 'members' => 1],
+            $first->request('channel-probe', ['operation' => 'join']));
+        self::assertSame(['changed' => false, 'joined' => true, 'members' => 1],
+            $first->request('channel-probe', ['operation' => 'join']));
+        self::assertSame(['changed' => false, 'joined' => false, 'members' => 1],
+            $second->request('channel-probe'));
+        self::assertSame(['changed' => true, 'joined' => true, 'members' => 2],
+            $second->request('channel-probe', ['operation' => 'join']));
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['changed' => false, 'joined' => false, 'members' => 1],
+            $first->request('channel-probe'));
+        $second->close();
+        $deadline = microtime(true) + 2.0;
+        do {
+            $snapshot = $first->request('connection-count', ['diagnostics' => true]);
+            if ($snapshot['connections'] === 1) {
+                break;
+            }
+            usleep(100000);
+        } while (microtime(true) < $deadline);
+        self::assertSame(1, $snapshot['connections']);
+        self::assertSame(0, $snapshot['channels']);
+        self::assertSame(0, $snapshot['channel_memberships']);
+    }
+
+    /**
      * Protected actions reject an anonymous peer and accept an authenticated peer.
      * @return void
      */
@@ -379,6 +415,8 @@ final class OWebsocketRatchetTest extends TestCase {
         $this->server = new LocalServer('restart');
         $first = $this->client();
         self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['changed' => true, 'joined' => true, 'members' => 1],
+            $first->request('channel-probe', ['operation' => 'join']));
         self::assertSame(['status' => 'ok'], $first->request('timer-probe', ['shutdown' => true]));
         self::assertSame(1000, $first->receiveCloseCode());
         $this->server->waitForRun(2);
@@ -386,6 +424,8 @@ final class OWebsocketRatchetTest extends TestCase {
         self::assertSame(['connections' => 1], $second->request('connection-count'));
         self::assertSame(['status' => 'error', 'error' => 'unauthorized'], $second->request('private-counter'));
         self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
+        self::assertSame(['changed' => false, 'joined' => false, 'members' => 0],
+            $second->request('channel-probe'));
         $events = $second->request('lifecycle-probe')['events'];
         self::assertSame('user_authenticated', $events[array_key_last($events)]['event']);
         self::assertSame(8, $events[array_key_last($events)]['userId']);

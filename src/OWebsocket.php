@@ -87,6 +87,9 @@ final class OWebsocket {
 	/** @var OWebsocketLifecycleRegistry|null Application lifecycle listeners. */
 	private static ?OWebsocketLifecycleRegistry $lifecycle_registry = null;
 
+	/** @var OWebsocketChannelRegistry|null Process-local channel memberships. */
+	private static ?OWebsocketChannelRegistry $channel_registry = null;
+
 	/** @var OWebsocketServer|null Transport of the current run. */
 	private static ?OWebsocketServer $server = null;
 
@@ -141,6 +144,7 @@ final class OWebsocket {
 		self::$connections = [];
 		self::$connection_objects = [];
 		self::$users = [];
+		self::$channel_registry = null;
 		self::$current_connection_id = null;
 		try {
 			self::emitLifecycle($events);
@@ -554,6 +558,7 @@ final class OWebsocket {
 		$id = self::$connections[$connection->resourceId]['id'];
 		$user_id = self::$connections[$id]['user_id'];
 		self::detachUserConnection($id, $user_id);
+		self::$channel_registry?->removeAll($connection);
 		$count = $user_id === null ? null : self::userConnectionCount($user_id);
 		unset(self::$connections[$id], self::$connection_objects[$id]);
 		self::$server?->forgetHeartbeat($connection);
@@ -751,6 +756,11 @@ final class OWebsocket {
 		$previous_user_id = self::$connections[$current_connection_id]['user_id'];
 		$previous_token = self::$connections[$current_connection_id]['token'];
 		$previous_data = self::$connections[$current_connection_id]['data'];
+		// Membership belongs to a connection under its current identity/credential.
+		// Clear before emitting association hooks, even on a same-user token rotation.
+		if ($previous_user_id !== $id || $previous_token !== $token) {
+			self::$channel_registry?->removeAll($socket);
+		}
 		$events = [];
 		if ($previous_user_id !== $id) {
 			self::detachUserConnection($current_connection_id, $previous_user_id);
@@ -790,6 +800,81 @@ final class OWebsocket {
 			self::emitLifecycle($events);
 		}
 		return self::hasCurrentRevision($socket, $revision);
+	}
+
+	/**
+	 * Resolve an explicit connection ID, or use the current connection when null.
+	 * @param int|string|null $connection_id Optional explicit target.
+	 * @return ConnectionInterface|null Exact registered socket, if present.
+	 */
+	private static function channelSocket(int|string|null $connection_id): ?ConnectionInterface {
+		$id = $connection_id ?? self::$current_connection_id;
+		return $id === null ? null : (self::$connection_objects[$id] ?? null);
+	}
+
+	/**
+	 * Join a channel using trusted application code, not an authorization check.
+	 * The application must authorize the target and channel before invoking this API.
+	 * No automatic client action is registered. Anonymous membership is permitted.
+	 * @param string $channel Case-sensitive channel name.
+	 * @param int|string|null $connection_id Explicit target, or current connection.
+	 * @throws \InvalidArgumentException If the channel name is invalid.
+	 * @return bool Whether a new membership was created; false if absent, stopping or already joined.
+	 */
+	public static function joinChannel(string $channel, int|string|null $connection_id = null): bool {
+		OWebsocketChannelRegistry::validateName($channel);
+		$socket = self::channelSocket($connection_id);
+		if ($socket === null || self::$stopping) {
+			return false;
+		}
+		self::$channel_registry ??= new OWebsocketChannelRegistry();
+		return self::$channel_registry->join($channel, $socket);
+	}
+
+	/**
+	 * Remove a connection from one channel without closing it.
+	 * @param string $channel Case-sensitive channel name.
+	 * @param int|string|null $connection_id Explicit target, or current connection.
+	 * @throws \InvalidArgumentException If the channel name is invalid.
+	 * @return bool Whether a membership was removed.
+	 */
+	public static function leaveChannel(string $channel, int|string|null $connection_id = null): bool {
+		OWebsocketChannelRegistry::validateName($channel);
+		$socket = self::channelSocket($connection_id);
+		return $socket !== null && (self::$channel_registry?->leave($channel, $socket) ?? false);
+	}
+
+	/**
+	 * List current member connection identifiers for trusted server-side inspection.
+	 * Membership is not proof of authorization or a stable delivery target.
+	 * @param string $channel Case-sensitive channel name.
+	 * @throws \InvalidArgumentException If the channel name is invalid.
+	 * @return list<int|string> Snapshot of connection IDs, empty if absent.
+	 */
+	public static function getChannelConnections(string $channel): array {
+		OWebsocketChannelRegistry::validateName($channel);
+		return array_map(static fn (ConnectionInterface $socket): int|string => $socket->resourceId,
+			self::$channel_registry?->members($channel) ?? []);
+	}
+
+	/**
+	 * List channels of a connection for trusted server-side inspection.
+	 * @param int|string|null $connection_id Explicit target, or current connection.
+	 * @return list<string> Snapshot of channel names, empty if absent.
+	 */
+	public static function getConnectionChannels(int|string|null $connection_id = null): array {
+		$socket = self::channelSocket($connection_id);
+		return $socket === null ? [] : (self::$channel_registry?->channelsFor($socket) ?? []);
+	}
+
+	/**
+	 * Remove all channel memberships of a connection without closing it.
+	 * @param int|string|null $connection_id Explicit target, or current connection.
+	 * @return int Number of removed memberships, zero if absent.
+	 */
+	public static function removeConnectionFromAllChannels(int|string|null $connection_id = null): int {
+		$socket = self::channelSocket($connection_id);
+		return $socket === null ? 0 : (self::$channel_registry?->removeAll($socket) ?? 0);
 	}
 
 	/**
@@ -1342,7 +1427,7 @@ final class OWebsocket {
 	/**
 	 * Obtain aggregate local state without identifiers, tokens or application data.
 	 * Association is not proof of authentication; no validator is called here.
-	 * @return array{running:bool,stopping:bool,connections:int,associated_connections:int,users:int,actions:int,timers:int,tcp_connections:int,upgraded_connections:int,awaiting_first_validation:int} Current counts.
+	 * @return array{running:bool,stopping:bool,connections:int,associated_connections:int,users:int,actions:int,timers:int,tcp_connections:int,upgraded_connections:int,awaiting_first_validation:int,channels:int,channel_memberships:int} Current counts.
 	 */
 	public static function getDiagnostics(): array {
 		$associated = 0;
@@ -1363,7 +1448,7 @@ final class OWebsocket {
 			'tcp_connections' => 0,
 			'upgraded_connections' => 0,
 			'awaiting_first_validation' => 0,
-		]);
+		]) + (self::$channel_registry?->counts() ?? ['channels' => 0, 'channel_memberships' => 0]);
 	}
 
 	/**
