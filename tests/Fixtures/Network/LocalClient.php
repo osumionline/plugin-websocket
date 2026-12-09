@@ -1,0 +1,188 @@
+<?php declare(strict_types=1);
+
+namespace Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network;
+
+use RuntimeException;
+
+/** Minimal bounded test peer: local handshake and small, unfragmented frames only. */
+final class LocalClient {
+    /** @var resource|null */
+    private mixed $stream = null;
+
+    /**
+     * Connect and verify the actual RFC 6455 upgrade response.
+     * @param LocalServer $server Server fixture.
+     * @return void
+     */
+    public function __construct(LocalServer $server) {
+        $this->stream = $server->connect();
+        try {
+            $key = self::writeHandshake($this->stream, $server->port);
+            $header = '';
+            while (!str_ends_with($header, "\r\n\r\n")) {
+                if (strlen($header) >= 8192) {
+                    throw new RuntimeException('Unexpectedly large handshake response.');
+                }
+                $line = fgets($this->stream, 8192);
+                if ($line === false) {
+                    throw new RuntimeException('No complete handshake: ' . $server->output());
+                }
+                $header .= $line;
+            }
+            $accept = base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+            if (!preg_match('/^HTTP\/1\.[01] 101\b/', $header) ||
+                !preg_match('/^Sec-WebSocket-Accept:\s*' . preg_quote($accept, '/') . '\s*$/mi', $header)) {
+                throw new RuntimeException('Invalid upgrade response: ' . $header);
+            }
+        } catch (\Throwable $e) {
+            $this->close();
+            throw $e;
+        }
+    }
+
+    /**
+     * Send a browser-like upgrade request; the legacy test does not await a response.
+     * @param resource $stream TCP connection.
+     * @param int $port Local WebSocket port.
+     * @return string Random handshake key.
+     */
+    public static function writeHandshake($stream, int $port): string {
+        $key = base64_encode(random_bytes(16));
+        self::writeAll($stream, "GET /fixture HTTP/1.1\r\nHost: localhost:$port\r\n"
+            . "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\n"
+            . "Sec-WebSocket-Version: 13\r\nOrigin: http://localhost:$port\r\n\r\n");
+        return $key;
+    }
+
+    /**
+     * Send an action and decode the next text response.
+     * @param string $action Action name.
+     * @param array<string,mixed> $data Request parameters.
+     * @return array<string,mixed> Response object.
+     */
+    public function request(string $action, array $data = []): array {
+        return $this->rawRequest(json_encode(['action' => $action, 'data' => (object) $data], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Send arbitrary small text and receive its JSON response.
+     * @param string $payload Text message.
+     * @return array<string,mixed> Response object.
+     */
+    public function rawRequest(string $payload): array {
+        $this->sendFrame(1, $payload);
+        [$opcode, $response] = $this->readFrame();
+        if ($opcode !== 1) {
+            throw new RuntimeException('Expected a text frame; received opcode ' . $opcode);
+        }
+        $decoded = json_decode($response, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            throw new RuntimeException('Expected a JSON response object.');
+        }
+        return $decoded;
+    }
+
+    /**
+     * Send a protocol ping and verify its corresponding pong payload.
+     * @param string $payload Ping payload.
+     * @return string Pong payload.
+     */
+    public function ping(string $payload): string {
+        $this->sendFrame(9, $payload);
+        [$opcode, $response] = $this->readFrame();
+        if ($opcode !== 10) {
+            throw new RuntimeException('Expected protocol pong; received opcode ' . $opcode);
+        }
+        return $response;
+    }
+
+    /**
+     * Abruptly close this test TCP connection, without a WebSocket close frame.
+     * @return void
+     */
+    public function close(): void {
+        if (is_resource($this->stream)) {
+            fclose($this->stream);
+            $this->stream = null;
+        }
+    }
+
+    /**
+     * Send one masked client frame; only short payloads are needed by these tests.
+     * @param int $opcode Frame type.
+     * @param string $payload Short payload.
+     * @return void
+     */
+    private function sendFrame(int $opcode, string $payload): void {
+        if (strlen($payload) > 125) {
+            throw new RuntimeException('Fixture supports only short outgoing payloads.');
+        }
+        $mask = random_bytes(4);
+        $masked = $payload ^ substr(str_repeat($mask, (int) ceil(strlen($payload) / 4)), 0, strlen($payload));
+        self::writeAll($this->stream, chr(0x80 | $opcode) . chr(0x80 | strlen($payload)) . $mask . $masked);
+    }
+
+    /**
+     * Receive one bounded, unmasked and unfragmented server frame.
+     * @return array{int,string} Opcode and payload.
+     */
+    private function readFrame(): array {
+        $header = $this->readExact(2);
+        $first = ord($header[0]);
+        $second = ord($header[1]);
+        if (($first & 0xF0) !== 0x80 || ($second & 0x80) !== 0) {
+            throw new RuntimeException('Unsupported server frame flags.');
+        }
+        $length = $second & 0x7F;
+        if ($length === 126) {
+            $length = unpack('nlength', $this->readExact(2))['length'];
+        } elseif ($length === 127) {
+            throw new RuntimeException('Unexpectedly large test frame.');
+        }
+        if ($length > 4096) {
+            throw new RuntimeException('Test response exceeds fixture limit.');
+        }
+        return [$first & 0x0F, $this->readExact($length)];
+    }
+
+    /**
+     * Read exactly the requested number of bytes, or fail on EOF/timeout.
+     * @param int $length Byte count.
+     * @return string Received bytes.
+     */
+    private function readExact(int $length): string {
+        $buffer = '';
+        $deadline = microtime(true) + 2.0;
+        while (strlen($buffer) < $length) {
+            if (microtime(true) >= $deadline) {
+                throw new RuntimeException('Frame read deadline exceeded.');
+            }
+            $chunk = fread($this->stream, $length - strlen($buffer));
+            if ($chunk === false || $chunk === '') {
+                throw new RuntimeException('Unexpected socket EOF or read timeout.');
+            }
+            $buffer .= $chunk;
+        }
+        return $buffer;
+    }
+
+    /**
+     * Write a complete short request, or fail if the peer disconnects.
+     * @param resource $stream TCP stream.
+     * @param string $data Bytes to write.
+     * @return void
+     */
+    private static function writeAll($stream, string $data): void {
+        $deadline = microtime(true) + 2.0;
+        while ($data !== '') {
+            if (microtime(true) >= $deadline) {
+                throw new RuntimeException('Socket write deadline exceeded.');
+            }
+            $written = fwrite($stream, $data);
+            if ($written === false || $written === 0) {
+                throw new RuntimeException('Socket write failed.');
+            }
+            $data = substr($data, $written);
+        }
+    }
+}
