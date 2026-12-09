@@ -73,6 +73,14 @@ final class LocalClient {
      */
     public function rawRequest(string $payload): array {
         $this->sendFrame(1, $payload);
+        return $this->receiveJson();
+    }
+
+    /**
+     * Read an unsolicited JSON text frame without sending a request.
+     * @return array<string,mixed> Decoded response or server event.
+     */
+    public function receiveJson(): array {
         [$opcode, $response] = $this->readFrame();
         if ($opcode !== 1) {
             throw new RuntimeException('Expected a text frame; received opcode ' . $opcode);

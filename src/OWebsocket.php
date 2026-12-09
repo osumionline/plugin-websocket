@@ -76,6 +76,88 @@ final class OWebsocket {
 	 */
 	private static bool $debug = self::DEFAULT_DEBUG;
 
+	/** @var OWebsocketTimerRegistry|null Application timer registry, created lazily. */
+	private static ?OWebsocketTimerRegistry $timer_registry = null;
+
+	/**
+	 * Schedule a synchronous callback once, after a positive interval in seconds.
+	 * Before start(), the timer remains pending until the server loop is attached.
+	 *
+	 * @param float $interval Delay in seconds (fractional seconds are allowed).
+	 * @param callable(): void $callback Callback without required arguments.
+	 * @throws \InvalidArgumentException If the interval is not finite and positive.
+	 * @return int Timer identifier.
+	 */
+	public static function addTimer(float $interval, callable $callback): int {
+		return self::registerTimer($interval, $callback, false);
+	}
+
+	/**
+	 * Schedule a synchronous callback repeatedly, first running after the interval.
+	 * A callback failure is logged and does not implicitly cancel the timer.
+	 *
+	 * @param float $interval Interval in seconds (fractional seconds are allowed).
+	 * @param callable(): void $callback Callback without required arguments.
+	 * @throws \InvalidArgumentException If the interval is not finite and positive.
+	 * @return int Timer identifier.
+	 */
+	public static function addPeriodicTimer(float $interval, callable $callback): int {
+		return self::registerTimer($interval, $callback, true);
+	}
+
+	/**
+	 * Cancel a pending or scheduled application timer.
+	 * An already executing callback is not interrupted.
+	 *
+	 * @param int $id Timer identifier returned by addTimer or addPeriodicTimer.
+	 * @return bool Whether the timer existed and was cancelled.
+	 */
+	public static function cancelTimer(int $id): bool {
+		return self::$timer_registry?->cancel($id) ?? false;
+	}
+
+	/**
+	 * Check whether a timer is pending or scheduled. A one-shot timer is removed
+	 * before its callback runs; a periodic timer remains registered until cancelled.
+	 *
+	 * @param int $id Timer identifier.
+	 * @return bool Whether the timer is registered.
+	 */
+	public static function hasTimer(int $id): bool {
+		return self::$timer_registry?->has($id) ?? false;
+	}
+
+	/**
+	 * Obtain the registry without creating or running an event loop.
+	 *
+	 * @return OWebsocketTimerRegistry Application timer registry.
+	 */
+	private static function timerRegistry(): OWebsocketTimerRegistry {
+		return self::$timer_registry ??= new OWebsocketTimerRegistry();
+	}
+
+	/**
+	 * Register a callback wrapped in an isolated, connection-free context.
+	 *
+	 * @param float $interval Timer interval in seconds.
+	 * @param callable(): void $callback Synchronous application callback.
+	 * @param bool $periodic Whether to repeat the timer.
+	 * @return int Timer identifier.
+	 */
+	private static function registerTimer(float $interval, callable $callback, bool $periodic): int {
+		return self::timerRegistry()->add($interval, static function () use ($callback): void {
+			$previous_id = self::$current_connection_id;
+			$previous = $previous_id === null ? null : (self::$connection_objects[$previous_id] ?? null);
+			self::setCurrentConnectionId(null);
+			try {
+				$callback();
+			} finally {
+				self::setCurrentConnectionId($previous !== null && self::isRegisteredConnection($previous)
+					? $previous->resourceId : null);
+			}
+		}, $periodic);
+	}
+
 	/**
 	 * Set token validation method
 	 *
@@ -117,6 +199,10 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function start(): void {
+		$timers = self::timerRegistry();
+		if ($timers->isActive()) {
+			throw new RuntimeException('WebSocket server is already running.');
+		}
 		$config = self::getPluginConfig();
 
 		$host = self::DEFAULT_HOST;
@@ -154,10 +240,16 @@ final class OWebsocket {
 		self::debug(sprintf('Path: %s', $path));
 		self::debug(sprintf('Debug mode: %s', self::$debug ? 'enabled' : 'disabled'));
 
-		$server = new OWebsocketServer($host, $port, $path, $bind_address, Loop::get());
-		self::debug(sprintf('Listening on: %s', $server->getAddress()));
-		self::debug('WebSocket server is running.');
-		$server->run();
+		$loop = Loop::get();
+		$timers->attachLoop($loop);
+		try {
+			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop);
+			self::debug(sprintf('Listening on: %s', $server->getAddress()));
+			self::debug('WebSocket server is running.');
+			$server->run();
+		} finally {
+			$timers->detachLoop();
+		}
 	}
 
 	/**

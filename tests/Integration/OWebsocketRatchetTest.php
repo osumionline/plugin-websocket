@@ -150,6 +150,36 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * A timer registered during a real action pushes a user-specific event
+     * on the production server loop without another client request.
+     * @return void
+     */
+    public function testTimerPushesWithoutIncomingMessage(): void {
+        $first = $this->client();
+        $other = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $other->request('login', ['token' => 'fixture-b']));
+        self::assertSame(['status' => 'ok'], $first->request('timer-probe'));
+        self::assertSame(['event' => 'fixture-timer', 'context' => null, 'startupRuns' => 1], $first->receiveJson());
+        // If a notification leaked to the other user, it would be read instead of this response.
+        self::assertSame(['status' => 'ok', 'calls' => 1, 'number' => 6, 'userId' => 8],
+            $other->request('private-counter', ['number' => 6]));
+    }
+
+    /**
+     * Returning from production start() cancels application-owned timers.
+     * The fixture stops ReactPHP directly; graceful stop follows in block 2.5.
+     * @return void
+     */
+    public function testStartReturnCancelsApplicationTimers(): void {
+        $client = $this->client();
+        self::assertSame(['status' => 'ok'], $client->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $client->request('timer-probe', ['stop' => true]));
+        self::assertSame(0, $this->server->awaitExit(), $this->server->output());
+        self::assertStringContainsString('FIXTURE_TIMERS_CLEARED', $this->server->output());
+    }
+
+    /**
      * A different path must not be upgraded; the configured route still works.
      * @return void
      */

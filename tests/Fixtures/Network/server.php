@@ -5,6 +5,7 @@ use Osumi\OsumiFramework\Plugins\OWebsocket;
 use Osumi\OsumiFramework\Plugins\OWebsocketAction;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\ConnectionCountComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
+use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\TimerProbeComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Ofw\CounterComponent;
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -25,6 +26,10 @@ try {
     OWebsocketAction::register('private-counter', CounterComponent::class, true);
     OWebsocketAction::register('login', LoginComponent::class);
     OWebsocketAction::register('connection-count', ConnectionCountComponent::class);
+    OWebsocketAction::register('timer-probe', TimerProbeComponent::class, true);
+    OWebsocket::addTimer(0.001, static function (): void {
+        TimerProbeComponent::$startup_runs++;
+    });
     OWebsocket::setValidateMethod(static fn (string $token): ?array => match ($token) {
         'fixture-a' => ['id' => 7],
         'fixture-b' => ['id' => 8],
@@ -37,6 +42,12 @@ try {
         $loop->stop();
     });
     OWebsocket::start();
+    if (TimerProbeComponent::$stop_timer_id !== null) {
+        if (OWebsocket::hasTimer(TimerProbeComponent::$stop_timer_id)) {
+            throw new RuntimeException('Application timer leaked after start() returned.');
+        }
+        fwrite(STDOUT, "FIXTURE_TIMERS_CLEARED\n");
+    }
 } catch (Throwable $e) {
     fwrite(STDERR, 'FIXTURE_EXCEPTION ' . get_class($e) . ': ' . $e->getMessage() . PHP_EOL);
     exit(23);
