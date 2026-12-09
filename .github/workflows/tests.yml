@@ -40,7 +40,5 @@ jobs:
           composer show phpunit/phpunit
       - name: Lint
         run: find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Regression tests
+      - name: Tests
         run: composer test
-      - name: Legacy characterization tests
-        run: composer test:legacy

@@ -93,6 +93,9 @@ final class OWebsocket {
 	/** @var bool Whether shutdown has been requested or is in progress. */
 	private static bool $stopping = false;
 
+	/** @var int Incoming JSON decoder depth for the current server run. */
+	private static int $max_json_depth = OWebsocketMessageEnvelope::DEFAULT_DEPTH;
+
 	/**
 	 * Check whether a server run is active, including its shutdown phase.
 	 * @return bool Whether start() owns a running server.
@@ -326,6 +329,7 @@ final class OWebsocket {
 		$origin_policy = OWebsocketOriginPolicy::fromConfig($config);
 		$limits = OWebsocketAdmission::settings($config);
 		$inbound_limits = OWebsocketInboundLimits::settings($config);
+		$max_json_depth = OWebsocketMessageEnvelope::depthFromConfig($config);
 
 		$host = self::DEFAULT_HOST;
 		if (array_key_exists('host', $config) && is_string($config['host']) && trim($config['host']) !== '') {
@@ -366,6 +370,7 @@ final class OWebsocket {
 		$loop = Loop::get();
 		$timers->attachLoop($loop);
 		try {
+			self::$max_json_depth = $max_json_depth;
 			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout'], $origin_policy, $limits, $inbound_limits);
 			self::$server = $server;
 			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
@@ -385,6 +390,7 @@ final class OWebsocket {
 					self::$server?->release();
 				} finally {
 					self::$server = null;
+					self::$max_json_depth = OWebsocketMessageEnvelope::DEFAULT_DEPTH;
 					self::$stopping = false;
 					self::$current_connection_id = null;
 				}
@@ -1247,35 +1253,14 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function handleMessage(string $message): void {
-		if (!self::isValidJson($message)) {
-			self::send(self::getErrorJson(OWebsocketError::InvalidJson));
+		$envelope = OWebsocketMessageEnvelope::parse($message, self::$max_json_depth);
+		if ($envelope instanceof OWebsocketError) {
+			self::send(self::getErrorJson($envelope));
 			return;
 		}
 
-		$message_data = json_decode($message, true);
-
-		if (!is_array($message_data)) {
-			self::send(self::getErrorJson(OWebsocketError::BadRequest));
-			return;
-		}
-
-		if (!array_key_exists('action', $message_data) || !is_string($message_data['action'])) {
-			self::send(self::getErrorJson(OWebsocketError::BadRequest));
-			return;
-		}
-
-		if (!array_key_exists('data', $message_data) || !is_array($message_data['data']) || !self::isAssociativeArray($message_data['data'])) {
-			self::send(self::getErrorJson(OWebsocketError::BadRequest));
-			return;
-		}
-
-		$action = trim($message_data['action']);
-		$data = $message_data['data'];
-
-		if ($action === '') {
-			self::send(self::getErrorJson(OWebsocketError::BadRequest));
-			return;
-		}
+		$action = $envelope['action'];
+		$data = $envelope['data'];
 
 		$action_definition = OWebsocketAction::get($action);
 
@@ -1446,21 +1431,6 @@ final class OWebsocket {
 		}
 
 		return $path;
-	}
-
-	/**
-	 * Check if an array is associative
-	 *
-	 * @param array<mixed> $data Array to be checked
-	 *
-	 * @return bool Indicates if the array is associative
-	 */
-	private static function isAssociativeArray(array $data): bool {
-		if ($data === []) {
-			return true;
-		}
-
-		return array_keys($data) !== range(0, count($data) - 1);
 	}
 
 	/**

@@ -66,6 +66,28 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Strict shape and configured depth reject messages before OFW dispatch,
+     * while valid empty objects and shallow nested values keep the socket usable.
+     * @return void
+     */
+    public function testStrictEnvelopeAndConfiguredDepthWithRealPeer(): void {
+        $this->server = new LocalServer('json-depth');
+        $client = $this->client();
+        $bad = ['status' => 'error', 'error' => 'bad_request'];
+        foreach (['[]', '{"action":"counter","data":[]}', '{"action":"counter","data":{"0":1}}',
+            '{"action":"private-counter","data":[]}'] as $message) {
+            self::assertSame($bad, $client->rawRequest($message));
+        }
+        self::assertSame(['status' => 'error', 'error' => 'invalid_json'],
+            $client->rawRequest('{"action":"counter","data":{"nested":[[]]}}'));
+        self::assertSame(['status' => 'ok', 'calls' => 1, 'number' => 0, 'userId' => 0],
+            $client->rawRequest('{"action":"counter","data":{}}'));
+        self::assertSame(['status' => 'ok', 'calls' => 1, 'number' => 42, 'userId' => 0],
+            $client->rawRequest('{"action":"counter","data":{"number":42,"nested":[]}}'));
+        self::assertSame(['status' => 'error', 'error' => 'unknown_action'], $client->request('missing'));
+    }
+
+    /**
      * Protected actions reject an anonymous peer and accept an authenticated peer.
      * @return void
      */

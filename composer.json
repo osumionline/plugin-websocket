@@ -27,8 +27,7 @@
     }
   },
   "scripts": {
-    "test": "phpunit --exclude-group legacy",
-    "test:legacy": "phpunit --group legacy"
+    "test": "phpunit"
   },
   "config": {
     "allow-plugins": {

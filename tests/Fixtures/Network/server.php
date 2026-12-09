@@ -95,6 +95,11 @@ try {
         }
         $config->setPluginConfig('websocket', $settings);
     }
+    if ($mode === 'json-depth') {
+        $settings = $config->getPluginConfig('websocket');
+        $settings['max_json_depth'] = 4;
+        $config->setPluginConfig('websocket', $settings);
+    }
     if ($mode === 'heartbeat') {
         $settings = $config->getPluginConfig('websocket');
         $settings['heartbeat_interval'] = 0.5;
