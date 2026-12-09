@@ -12,12 +12,13 @@ final class LocalClient {
     /**
      * Connect and verify the actual RFC 6455 upgrade response.
      * @param LocalServer $server Server fixture.
+     * @param list<string>|null $origins Header values; null uses the fixture default, [] omits Origin.
      * @return void
      */
-    public function __construct(LocalServer $server) {
+    public function __construct(LocalServer $server, ?array $origins = null) {
         $this->stream = $server->connect();
         try {
-            $key = self::writeHandshake($this->stream, $server->port);
+            $key = self::writeHandshake($this->stream, $server->port, origins: $origins);
             $header = '';
             while (!str_ends_with($header, "\r\n\r\n")) {
                 if (strlen($header) >= 8192) {
@@ -46,13 +47,18 @@ final class LocalClient {
      * @param int $port Local WebSocket port.
      * @param string $path HTTP request path.
      * @param string $host HTTP request host.
+     * @param list<string>|null $origins Header values; null uses the fixture default, [] omits Origin.
      * @return string Random handshake key.
      */
-    public static function writeHandshake($stream, int $port, string $path = '/fixture', string $host = 'localhost'): string {
+    public static function writeHandshake($stream, int $port, string $path = '/fixture', string $host = 'localhost', ?array $origins = null): string {
         $key = base64_encode(random_bytes(16));
+        $origin_headers = '';
+        foreach ($origins ?? ['https://void.example.test:8443'] as $origin) {
+            $origin_headers .= "Origin: $origin\r\n";
+        }
         self::writeAll($stream, "GET $path HTTP/1.1\r\nHost: $host:$port\r\n"
             . "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\n"
-            . "Sec-WebSocket-Version: 13\r\nOrigin: http://localhost:$port\r\n\r\n");
+            . "Sec-WebSocket-Version: 13\r\n" . $origin_headers . "\r\n");
         return $key;
     }
 

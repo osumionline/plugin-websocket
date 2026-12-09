@@ -323,6 +323,7 @@ final class OWebsocket {
 		}
 		$config = self::getPluginConfig();
 		$heartbeat = OWebsocketHeartbeat::settings($config);
+		$origin_policy = OWebsocketOriginPolicy::fromConfig($config);
 
 		$host = self::DEFAULT_HOST;
 		if (array_key_exists('host', $config) && is_string($config['host']) && trim($config['host']) !== '') {
@@ -363,7 +364,7 @@ final class OWebsocket {
 		$loop = Loop::get();
 		$timers->attachLoop($loop);
 		try {
-			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout']);
+			$server = new OWebsocketServer($host, $port, $path, $bind_address, $loop, $heartbeat['interval'], $heartbeat['timeout'], $origin_policy);
 			self::$server = $server;
 			if (filter_var($config['handle_signals'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
 				$server->installSignals(static function (): void { self::stop(); });

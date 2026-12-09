@@ -2,20 +2,60 @@
 
 namespace Osumi\OsumiFramework\Plugins;
 
+use Psr\Http\Message\RequestInterface;
+use Ratchet\ConnectionInterface;
 use Ratchet\RFC6455\Messaging\Frame;
 use Ratchet\RFC6455\Messaging\FrameInterface;
 use Ratchet\WebSocket\WsConnection;
 use Ratchet\WebSocket\WsServer;
+use Throwable;
 
-/** @internal Observe protocol pongs while leaving framing and negotiation to Ratchet. */
+/** @internal Gate upgrades and observe pongs while leaving framing and negotiation to Ratchet. */
 final class OWebsocketHeartbeatServer extends WsServer {
     /**
      * Decorate the production handler with the heartbeat of this server run.
      * @param OWebsocketHeartbeat $heartbeat Heartbeat registry.
+     * @param OWebsocketOriginPolicy $origin_policy Validated upgrade policy.
      * @return void
      */
-    public function __construct(private readonly OWebsocketHeartbeat $heartbeat) {
+    public function __construct(private readonly OWebsocketHeartbeat $heartbeat, private readonly OWebsocketOriginPolicy $origin_policy) {
         parent::__construct(new OWebsocketHandler($heartbeat));
+    }
+
+    /**
+     * Reject disallowed origins before negotiation, registration or heartbeat.
+     * @param ConnectionInterface $conn Raw HTTP connection.
+     * @param RequestInterface|null $request Parsed upgrade request from Ratchet.
+     * @return void
+     */
+    public function onOpen(ConnectionInterface $conn, ?RequestInterface $request = null): void {
+        if ($request !== null && $this->origin_policy->allows($request->getHeader('Origin'))) {
+            parent::onOpen($conn, $request);
+            return;
+        }
+        try {
+            $conn->send("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        } catch (Throwable) {
+            // No request contents or credentials are logged on rejection.
+        } finally {
+            try {
+                $conn->close();
+            } catch (Throwable) {
+                // The raw transport remains tracked for server shutdown.
+            }
+        }
+    }
+
+    /**
+     * Ignore data on a connection that was never upgraded (including rejection).
+     * @param ConnectionInterface $from Raw transport connection.
+     * @param mixed $msg Incoming transport bytes.
+     * @return void
+     */
+    public function onMessage(ConnectionInterface $from, $msg): void {
+        if ($this->connections->contains($from)) {
+            parent::onMessage($from, $msg);
+        }
     }
 
     /**

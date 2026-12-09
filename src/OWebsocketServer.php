@@ -44,10 +44,11 @@ final class OWebsocketServer {
      * @param LoopInterface $loop Event loop shared by all server components.
      * @param float $heartbeat_interval Seconds until next ping; zero disables.
      * @param float $heartbeat_timeout Seconds allowed for a pong.
+     * @param OWebsocketOriginPolicy|null $origin_policy Validated upgrade policy; null denies all origins.
      * @throws InvalidArgumentException If listening or heartbeat configuration is invalid.
      * @return void
      */
-    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0) {
+    public function __construct(string $host, int $port, string $path, string $bind_address, private readonly LoopInterface $loop, float $heartbeat_interval = 30.0, float $heartbeat_timeout = 60.0, ?OWebsocketOriginPolicy $origin_policy = null) {
         if ($port < 0 || $port > 65535) {
             throw new InvalidArgumentException('WebSocket port must be between 0 and 65535.');
         }
@@ -56,9 +57,9 @@ final class OWebsocketServer {
         }
         $this->peers = new SplObjectStorage();
         $this->heartbeat = new OWebsocketHeartbeat($loop, $heartbeat_interval, $heartbeat_timeout);
-        $ws = new OWebsocketHeartbeatServer($this->heartbeat);
+        $ws = new OWebsocketHeartbeatServer($this->heartbeat, $origin_policy ?? OWebsocketOriginPolicy::fromConfig([]));
         $routes = new RouteCollection();
-        // Preserve host/path/GET routing. Origin policy is addressed in hito 4.
+        // Keep host/path/GET routing independent of the Origin upgrade policy.
         $routes->add('websocket', new Route($path, ['_controller' => $ws], [], [], $host, [], ['GET']));
         $http = new HttpServer(new Router(new UrlMatcher($routes, new RequestContext())));
         $address = str_contains($bind_address, ':') ? '[' . $bind_address . ']' : $bind_address;

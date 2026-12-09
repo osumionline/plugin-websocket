@@ -451,6 +451,84 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Allow the two configured web applications independently of the routing host.
+     * Reject wrong scheme, host, port, opaque and ambiguous Origin headers.
+     * @return void
+     */
+    public function testOriginAllowlistEnforcesSchemeHostAndPort(): void {
+        $this->server = new LocalServer();
+        foreach ([['http://void.example.test:8443'], ['https://void.example.test'],
+            ['https://void.example.test:8444'], ['https://void.example.test.evil:8443'],
+            ['https://other.example.test'], ['null'], [''], [],
+            ['https://void.example.test:8443', 'https://admin.example.test'],
+            ['https://void.example.test:8443, https://admin.example.test']] as $origins) {
+            $this->assertOriginRejected($origins);
+        }
+        $first = $this->client();
+        $second = new LocalClient($this->server, ['HTTPS://ADMIN.EXAMPLE.TEST:443']);
+        $this->clients[] = $second;
+        self::assertSame(['connections' => 2], $first->request('connection-count'));
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        $events = $first->request('lifecycle-probe')['events'];
+        self::assertSame(['connection_opened', 'connection_opened', 'user_associated', 'user_authenticated'], array_column($events, 'event'));
+    }
+
+    /**
+     * An absent Origin is denied unless explicitly enabled, even if an allowlist exists.
+     * @return void
+     */
+    public function testMissingOriginCanBeEnabledSeparately(): void {
+        $this->server = new LocalServer('origin-missing');
+        $this->assertOriginRejected(['null']);
+        $this->assertOriginRejected(['']);
+        $this->assertOriginRejected(['https://other.example.test']);
+        $client = new LocalClient($this->server, []);
+        $this->clients[] = $client;
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
+    }
+
+    /**
+     * A wildcard allows valid web origins only and does not implicitly allow missing Origin.
+     * @return void
+     */
+    public function testExplicitWildcardDoesNotAllowOpaqueOrMissingOrigin(): void {
+        $this->server = new LocalServer('origin-wildcard');
+        $this->assertOriginRejected([]);
+        $this->assertOriginRejected(['null']);
+        $this->assertOriginRejected(['https://other.example.test/path']);
+        $client = new LocalClient($this->server, ['http://other.example.test:1234']);
+        $this->clients[] = $client;
+        self::assertSame(['connections' => 1], $client->request('connection-count'));
+    }
+
+    /**
+     * No policy in configuration means no upgrade, not an unrestricted allowlist.
+     * @return void
+     */
+    public function testUnconfiguredOriginsAreDenied(): void {
+        $this->server = new LocalServer('origin-default');
+        $this->assertOriginRejected(['https://void.example.test:8443']);
+        $this->assertOriginRejected([]);
+    }
+
+    /**
+     * Assert a real HTTP 403 before upgrade, without registering a WebSocket.
+     * @param list<string> $origins Origin header values to send.
+     * @return void
+     */
+    private function assertOriginRejected(array $origins): void {
+        $stream = $this->server->connect();
+        try {
+            LocalClient::writeHandshake($stream, $this->server->port, origins: $origins);
+            $status = fgets($stream, 1024);
+            self::assertIsString($status, $this->server->output());
+            self::assertMatchesRegularExpression('/^HTTP\/1\.[01] 403\b/', $status);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /**
      * A different path must not be upgraded; the configured route still works.
      * @return void
      */

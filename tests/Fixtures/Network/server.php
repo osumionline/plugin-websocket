@@ -25,6 +25,8 @@ try {
     $config->setLog('name', 'websocket-network-fixture');
     $config->setPluginConfig('websocket', [
         'host' => 'localhost', 'bind_address' => '127.0.0.1', 'port' => 0, 'path' => '/fixture', 'debug' => true,
+        'allowed_origins' => ['https://void.example.test:8443', 'https://admin.example.test'],
+        'allow_missing_origin' => false,
     ]);
     $GLOBALS['core'] = (object) ['config' => $config];
     OWebsocketAction::register('counter', CounterComponent::class);
@@ -53,6 +55,17 @@ try {
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';
+    if (in_array($mode, ['origin-default', 'origin-missing', 'origin-wildcard'], true)) {
+        $settings = $config->getPluginConfig('websocket');
+        if ($mode === 'origin-default') {
+            unset($settings['allowed_origins'], $settings['allow_missing_origin']);
+        } elseif ($mode === 'origin-missing') {
+            $settings['allow_missing_origin'] = true;
+        } else {
+            $settings['allowed_origins'] = ['*'];
+        }
+        $config->setPluginConfig('websocket', $settings);
+    }
     if ($mode === 'heartbeat') {
         $settings = $config->getPluginConfig('websocket');
         $settings['heartbeat_interval'] = 0.5;
