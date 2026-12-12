@@ -1,0 +1,194 @@
+{
+    "php": "8.6.0",
+    "php_binary": "\/opt\/plesk\/php\/8.6\/bin\/php",
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "samples": 5,
+    "has_detailed_api": true,
+    "facade_sha256": "8783873fb3057b22894bd77f1e3eea332cca0ba331d5bbca1766e497153fa832",
+    "fixture": "counting transport; all selected sockets authorized; no network or SQL",
+    "cases": {
+        "10-single": {
+            "connections": 10,
+            "profile": "single",
+            "iterations_per_sample": 1000,
+            "legacy": {
+                "samples_us_per_batch": [
+                    28.107853,
+                    28.468628,
+                    29.181641,
+                    28.085843,
+                    27.728434
+                ],
+                "median_us_per_batch": 28.107853,
+                "max_peak_delta_bytes": 10512
+            },
+            "detailed": {
+                "samples_us_per_batch": [
+                    27.568574,
+                    27.788006,
+                    30.269226,
+                    27.653503,
+                    27.503062
+                ],
+                "median_us_per_batch": 27.653503,
+                "max_peak_delta_bytes": 10888
+            }
+        },
+        "10-overlap": {
+            "connections": 10,
+            "profile": "overlap",
+            "iterations_per_sample": 1000,
+            "legacy": {
+                "samples_us_per_batch": [
+                    41.500724,
+                    35.904827,
+                    36.287032,
+                    36.185192,
+                    36.232941
+                ],
+                "median_us_per_batch": 36.232941,
+                "max_peak_delta_bytes": 10512
+            },
+            "detailed": {
+                "samples_us_per_batch": [
+                    40.394574,
+                    47.293207,
+                    36.530026,
+                    36.477438,
+                    36.709723
+                ],
+                "median_us_per_batch": 36.709723,
+                "max_peak_delta_bytes": 11264
+            }
+        },
+        "100-single": {
+            "connections": 100,
+            "profile": "single",
+            "iterations_per_sample": 100,
+            "legacy": {
+                "samples_us_per_batch": [
+                    257.11401,
+                    263.23696,
+                    311.25027,
+                    261.2809,
+                    293.27585
+                ],
+                "median_us_per_batch": 263.23696,
+                "max_peak_delta_bytes": 86656
+            },
+            "detailed": {
+                "samples_us_per_batch": [
+                    262.14612,
+                    258.32838,
+                    319.9865,
+                    359.57425,
+                    338.02875
+                ],
+                "median_us_per_batch": 319.9865,
+                "max_peak_delta_bytes": 86656
+            }
+        },
+        "100-overlap": {
+            "connections": 100,
+            "profile": "overlap",
+            "iterations_per_sample": 100,
+            "legacy": {
+                "samples_us_per_batch": [
+                    379.17471,
+                    363.21055,
+                    354.82386,
+                    418.96514,
+                    398.4143
+                ],
+                "median_us_per_batch": 379.17471,
+                "max_peak_delta_bytes": 86656
+            },
+            "detailed": {
+                "samples_us_per_batch": [
+                    356.14814,
+                    358.00291,
+                    356.53226,
+                    359.93412,
+                    505.94783
+                ],
+                "median_us_per_batch": 358.00291,
+                "max_peak_delta_bytes": 86656
+            }
+        },
+        "500-single": {
+            "connections": 500,
+            "profile": "single",
+            "iterations_per_sample": 40,
+            "legacy": {
+                "samples_us_per_batch": [
+                    1504.844175,
+                    1610.89805,
+                    1307.567675,
+                    1563.540475,
+                    1655.86315
+                ],
+                "median_us_per_batch": 1563.540475,
+                "max_peak_delta_bytes": 409472
+            },
+            "detailed": {
+                "samples_us_per_batch": [
+                    1386.749275,
+                    1333.95205,
+                    1293.309525,
+                    1316.033025,
+                    1685.79665
+                ],
+                "median_us_per_batch": 1333.95205,
+                "max_peak_delta_bytes": 409472
+            }
+        },
+        "500-overlap": {
+            "connections": 500,
+            "profile": "overlap",
+            "iterations_per_sample": 40,
+            "legacy": {
+                "samples_us_per_batch": [
+                    2035.1015,
+                    2551.203075,
+                    3007.718675,
+                    2708.0056,
+                    2378.524575
+                ],
+                "median_us_per_batch": 2551.203075,
+                "max_peak_delta_bytes": 409472
+            },
+            "detailed": {
+                "samples_us_per_batch": [
+                    2105.5277,
+                    2397.2416,
+                    2763.2051,
+                    3152.362475,
+                    1896.145325
+                ],
+                "median_us_per_batch": 2397.2416,
+                "max_peak_delta_bytes": 409472
+            }
+        }
+    },
+    "dependencies": {
+        "osumionline\/framework": "9.12.1",
+        "cboden\/ratchet": "v0.4.4",
+        "ratchet\/rfc6455": "v0.3.1"
+    },
+    "plugin_errors": 0,
+    "diagnostics_after_cleanup": {
+        "running": false,
+        "stopping": false,
+        "connections": 0,
+        "associated_connections": 0,
+        "users": 0,
+        "actions": 0,
+        "timers": 0,
+        "tcp_connections": 0,
+        "upgraded_connections": 0,
+        "awaiting_first_validation": 0,
+        "channels": 0,
+        "channel_memberships": 0
+    }
+}
