@@ -118,6 +118,30 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Strict analysis and optional contracts work on real WebSocket messages and OFW requests.
+     * @return void
+     */
+    public function testStrictOriginalJsonWithRealPeers(): void {
+        $this->server = new LocalServer('strict-json');
+        $first = $this->client();
+        $second = $this->client();
+        $first->sendFrames([
+            [1, '{"action":"counter","data":{"requestId":"a","number":1,"\u006eumber":2}}', true],
+            [1, '{"action":"private-counter","data":{"requestId":"b"},"extra":true}', true],
+            [1, '{"action":"counter","data":{"requestId":"c"},"extra":true}', true],
+            [1, '{"action":"original-json","data":{"object":{},"list":[],"number":9223372036854775808,"string":"25","null":null,"boolean":false}}', true],
+        ]);
+        self::assertSame(['status'=>'error','error'=>'bad_request'], $first->receiveJson());
+        self::assertSame(['status'=>'error','error'=>'unauthorized','meta'=>['requestId'=>'b']], $first->receiveJson());
+        self::assertSame(['status'=>'error','error'=>'bad_request','meta'=>['requestId'=>'c']], $first->receiveJson());
+        self::assertSame(['typed'=>true,'object'=>'object','list'=>'array','number'=>'9223372036854775808','string'=>'25','null'=>'null','boolean'=>false,'missing'=>true,'legacyEmpty'=>true], $first->receiveJson());
+        self::assertSame(['status'=>'ok'], $second->request('login', ['token'=>'fixture-b']));
+        self::assertSame(['status'=>'ok','calls'=>1,'number'=>42,'userId'=>8], $second->request('private-counter',['number'=>42]));
+        self::assertSame(['status'=>'error','error'=>'invalid_json'], $first->rawRequest('{"action":"counter"'));
+        self::assertSame(['status'=>'ok','calls'=>1,'number'=>3,'userId'=>0], $first->request('counter',['number'=>3]));
+    }
+
+    /**
      * Real transport counts distinguish logical associations from admission slots.
      * @return void
      */

@@ -41,7 +41,29 @@ final readonly class OWebsocketErrorCorrelation {
      */
     public function extract(string $message, int $depth): ?string {
         $value = OWebsocketJsonAnalyzer::extractString($message, $this->path, $depth);
-        if (!is_string($value) || strlen($value) > $this->max_length
+        return $this->validateIdentifier(is_string($value) ? $value : null);
+    }
+
+    /**
+     * Extract from an already analyzed, unambiguous tree without scanning JSON again.
+     * @param OWebsocketJsonValue $original Complete original JSON root.
+     * @return string|null Validated identifier or null.
+     */
+    public function extractFromValue(OWebsocketJsonValue $original): ?string {
+        $node = $original;
+        foreach ($this->path as $name) {
+            $node = $node?->getProperty($name);
+        }
+        return $this->validateIdentifier($node?->getString());
+    }
+
+    /**
+     * Apply the same identifier constraints to both extraction paths.
+     * @param string|null $value Candidate decoded string.
+     * @return string|null Validated identifier or null.
+     */
+    private function validateIdentifier(?string $value): ?string {
+        if ($value === null || strlen($value) > $this->max_length
             || preg_match('/\A[A-Za-z0-9][A-Za-z0-9._:-]*\z/', $value) !== 1) {
             return null;
         }

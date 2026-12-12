@@ -2,13 +2,13 @@
 
 namespace Osumi\OsumiFramework\Plugins;
 
-/** @internal Immutable typed JSON value created by the original-message analyzer. */
+/** Immutable typed JSON view supplied by the dispatcher. */
 final readonly class OWebsocketJsonValue {
     /**
      * Store a typed value without applying PHP numeric or object-key coercion.
      * Object keys are internally prefixed with a colon; arrays contain a list of nodes.
      * Number values contain the exact JSON number lexeme, not a converted float.
-     * This constructor is for the analyzer only, not a general application factory.
+     * @internal This constructor is for the analyzer only, not a general application factory.
      *
      * @param OWebsocketJsonType $type Original JSON type.
      * @param array<array-key, self>|string|bool|null $value Internal typed representation.

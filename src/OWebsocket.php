@@ -108,6 +108,18 @@ final class OWebsocket {
 	/** @var OWebsocketErrorCorrelation|null Optional dispatcher error correlation policy. */
 	private static ?OWebsocketErrorCorrelation $error_correlation = null;
 
+	/** @var bool Enable bounded original-message analysis before dispatch. */
+	private static bool $strict_json = false;
+
+	/** @var Closure|null Optional application contract validator for analyzed messages. */
+	private static ?Closure $json_validator = null;
+
+	/** @var bool Prevent recursive invocation of the application JSON validator. */
+	private static bool $validating_json = false;
+
+	/** @var \WeakMap<ORequest, OWebsocketJsonValue>|null Views owned by active component renders only. */
+	private static ?\WeakMap $original_json = null;
+
 	/**
 	 * Check whether a server run is active, including its shutdown phase.
 	 * @return bool Whether start() owns a running server.
@@ -1588,6 +1600,63 @@ final class OWebsocket {
 	}
 
 	/**
+	 * Enable bounded typed JSON analysis, optionally with an application contract validator.
+	 * The validator runs after action lookup and protected authentication, without a socket context.
+	 * Policy changes apply to subsequent dispatches; the default is disabled.
+	 * @param bool $enabled Whether to reject duplicate names and analysis budget violations.
+	 * @param (callable(string, OWebsocketJsonValue): bool)|null $validator Optional synchronous contract validator.
+	 * @throws \InvalidArgumentException If a validator is supplied while strict mode is disabled.
+	 * @return void
+	 */
+	public static function setStrictJson(bool $enabled, ?callable $validator = null): void {
+		if (!$enabled && $validator !== null) {
+			throw new \InvalidArgumentException('Cannot configure a JSON validator while strict JSON is disabled.');
+		}
+		self::$json_validator = $validator === null ? null : Closure::fromCallable($validator);
+		self::$strict_json = $enabled;
+	}
+
+	/**
+	 * Obtain the original typed root for the exact request during its component render.
+	 * No implicit current-message lookup; outside the render or in legacy mode returns null.
+	 * @param ORequest $request Exact request supplied to the component.
+	 * @return OWebsocketJsonValue|null Immutable original JSON view.
+	 */
+	public static function getOriginalJson(ORequest $request): ?OWebsocketJsonValue {
+		return self::$original_json[$request] ?? null;
+	}
+
+	/**
+	 * Invoke the optional application validator without an implicit socket or recursive invocation.
+	 * A false result is a contract rejection; exceptions and non-boolean results are technical errors.
+	 * @param Closure $validator Captured validator.
+	 * @param string $action Registered action name.
+	 * @param OWebsocketJsonValue $original Original typed JSON root.
+	 * @return OWebsocketError|null Rejection or successful validation.
+	 */
+	private static function validateOriginalJson(Closure $validator, string $action, OWebsocketJsonValue $original): ?OWebsocketError {
+		if (self::$validating_json) {
+			return OWebsocketError::ServerError;
+		}
+		self::$validating_json = true;
+		try {
+			$result = null;
+			self::withoutConnectionContext(static function () use ($validator, $action, $original, &$result): void {
+				$result = $validator($action, $original);
+			});
+			if (is_bool($result)) {
+				return $result ? null : OWebsocketError::BadRequest;
+			}
+		} catch (Throwable) {
+			// Never expose application exception text or the original JSON.
+		} finally {
+			self::$validating_json = false;
+		}
+		OWebsocketLogger::write('error', 'json_validator_failed', 'WebSocket JSON contract validator failed.');
+		return OWebsocketError::ServerError;
+	}
+
+	/**
 	 * Process a websocket message
 	 *
 	 * @param string $message Received websocket message
@@ -1602,10 +1671,24 @@ final class OWebsocket {
 		}
 		$correlation = self::$error_correlation;
 		$depth = self::$max_json_depth;
+		$json_validator = self::$json_validator;
+		$original = null;
+		if (self::$strict_json) {
+			$analysis = OWebsocketJsonAnalyzer::analyze($message, $depth);
+			if ($analysis instanceof OWebsocketJsonAnalysisError) {
+				$error = $analysis === OWebsocketJsonAnalysisError::InvalidJson
+					? OWebsocketError::InvalidJson : OWebsocketError::BadRequest;
+				self::debug('strict_json_rejected', 'Original JSON analysis rejected.');
+				// No unambiguous complete tree: do not attempt correlation again.
+				self::sendDispatcherError($sender, $error, $message, null, $depth);
+				return;
+			}
+			$original = $analysis;
+		}
 		$envelope = OWebsocketMessageEnvelope::parse($message, $depth);
 		if ($envelope instanceof OWebsocketError) {
 			self::debug('message_rejected', 'Invalid message envelope.');
-			self::sendDispatcherError($sender, $envelope, $message, $correlation, $depth);
+			self::sendDispatcherError($sender, $envelope, $message, $correlation, $depth, $original);
 			return;
 		}
 
@@ -1616,7 +1699,7 @@ final class OWebsocket {
 
 		if (is_null($action_definition)) {
 			self::debug('unknown_action', 'Unknown action received.');
-			self::sendDispatcherError($sender, OWebsocketError::UnknownAction, $message, $correlation, $depth);
+			self::sendDispatcherError($sender, OWebsocketError::UnknownAction, $message, $correlation, $depth, $original);
 			return;
 		}
 
@@ -1632,23 +1715,49 @@ final class OWebsocket {
 				self::debug('authorization_denied', 'Protected action denied.');
 				// Never send the error to a replacement socket or a different context.
 				if (self::$current_connection_id === $sender_id && self::isRegisteredConnection($sender)) {
-					self::sendDispatcherError($sender, OWebsocketError::Unauthorized, $message, $correlation, $depth);
+					self::sendDispatcherError($sender, OWebsocketError::Unauthorized, $message, $correlation, $depth, $original);
 				}
 				return;
 			}
 			$revision = self::$connections[$sender_id]['revision'];
 		}
 
+		if ($original !== null && $json_validator !== null) {
+			$contract_revision = self::$connections[$sender_id]['revision'];
+			$error = self::validateOriginalJson($json_validator, $action, $original);
+			if (self::$stopping || !self::hasCurrentRevision($sender, $contract_revision)
+				|| ($revision !== null && self::$validate_method !== $validator)) {
+				return;
+			}
+			if ($error !== null) {
+				self::sendDispatcherError($sender, $error, $message, $correlation, $depth, $original);
+				return;
+			}
+		}
+
 		try {
 			$request = self::createRequest($data);
-			$response = self::executeComponent($action_definition['component_class'], $request);
+			if ($original !== null) {
+				self::$original_json ??= new \WeakMap();
+				self::$original_json[$request] = $original;
+			}
+			try {
+				$response = self::executeComponent($action_definition['component_class'], $request);
+			} finally {
+				if ($original !== null) {
+					unset(self::$original_json[$request]);
+					if (count(self::$original_json) === 0) {
+						self::$original_json = null;
+					}
+				}
+			}
 			if (!self::isValidJson($response)) {
 				OWebsocketLogger::write('error', 'invalid_component_response', 'WebSocket component returned invalid JSON.');
-				$response = self::getErrorJson(OWebsocketError::InvalidResponse, $message, $correlation, $depth);
+				$response = self::getErrorJson(OWebsocketError::InvalidResponse, $message, $correlation, $depth, $original);
 			}
 		} catch (Throwable $e) {
 			OWebsocketLogger::write('error', 'component_failed', 'Server error while executing WebSocket action.');
-			$response = self::getErrorJson(OWebsocketError::ServerError, $message, $correlation, $depth);
+			$response = self::getErrorJson(OWebsocketError::ServerError, $message, $correlation, $depth, $original);
 		}
 
 		// A synchronous action may close, replace or reassociate its own socket.
@@ -1817,13 +1926,14 @@ final class OWebsocket {
 	 * @param string $message Original request document.
 	 * @param OWebsocketErrorCorrelation|null $correlation Policy captured at dispatch entry.
 	 * @param int $depth Original incoming decoder depth.
+	 * @param OWebsocketJsonValue|null $original Complete strict JSON view if available.
 	 * @return void
 	 */
-	private static function sendDispatcherError(ConnectionInterface $sender, OWebsocketError $error, string $message, ?OWebsocketErrorCorrelation $correlation, int $depth): void {
+	private static function sendDispatcherError(ConnectionInterface $sender, OWebsocketError $error, string $message, ?OWebsocketErrorCorrelation $correlation, int $depth, ?OWebsocketJsonValue $original = null): void {
 		if (self::$stopping || self::$current_connection_id !== $sender->resourceId || !self::isRegisteredConnection($sender)) {
 			return;
 		}
-		self::deliver($sender, self::getErrorJson($error, $message, $correlation, $depth));
+		self::deliver($sender, self::getErrorJson($error, $message, $correlation, $depth, $original));
 	}
 
 	/**
@@ -1833,12 +1943,13 @@ final class OWebsocket {
 	 * @param string $message Original request document.
 	 * @param OWebsocketErrorCorrelation|null $correlation Policy captured at dispatch entry.
 	 * @param int $depth Original incoming decoder depth.
+	 * @param OWebsocketJsonValue|null $original Complete strict JSON view if available.
 	 * @return string JSON error response.
 	 */
-	private static function getErrorJson(OWebsocketError $error, string $message, ?OWebsocketErrorCorrelation $correlation, int $depth): string {
+	private static function getErrorJson(OWebsocketError $error, string $message, ?OWebsocketErrorCorrelation $correlation, int $depth, ?OWebsocketJsonValue $original = null): string {
 		$data = ['status' => 'error', 'error' => $error->value];
 		if ($correlation !== null && $error !== OWebsocketError::InvalidJson) {
-			$request_id = $correlation->extract($message, $depth);
+			$request_id = $original === null ? $correlation->extract($message, $depth) : $correlation->extractFromValue($original);
 			if ($request_id !== null) {
 				$data['meta'] = ['requestId' => $request_id];
 			}

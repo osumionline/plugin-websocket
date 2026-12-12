@@ -2,7 +2,7 @@
 
 namespace Osumi\OsumiFramework\Plugins;
 
-/** @internal Original JSON value kinds, independent of PHP coercion. */
+/** Original JSON value kinds, independent of PHP coercion. */
 enum OWebsocketJsonType: string {
     case Object = 'object';
     case Array = 'array';

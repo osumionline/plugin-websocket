@@ -85,3 +85,52 @@ El destino de salida es siempre `meta.requestId`. Solo cambia el error generado 
 Se analiza el documento original **solo al generar un error nativo correlacionable**, utilizando la profundidad efectiva del dispatcher y las protecciones de transporte ya existentes. No se analiza en esta modalidad el camino satisfactorio, ni se reconstruye el árbol completo al extraer un ID: se comprueban todos los nombres decodificados y se extrae solo el string seleccionado. La comprobación de duplicados es conservadora y global; no se devuelve un ID parcial si aparece un duplicado al final del documento. Los presupuestos de extracción son independientes de `max_message_bytes`; aunque se aumente o desactive el límite de transporte, no se hace extracción por encima de 65536 bytes. No cambia la aceptación legacy de JSON duplicado ni el código de error que habría producido 2.0.0. El modo estricto es un bloque separado.
 
 El ID es local a la llamada y a su socket original, no un estado global de la petición. El dispatcher comprueba la identidad exacta del socket antes de responder, también ante cambios de contexto o revocación. No hay un registro de IDs pendientes ni deduplicación, autorización, idempotencia o reintentos basados en ID. Nunca registrar identificadores ni cuerpos de petición en los logs del plugin; los logs existentes conservan eventos saneados. Un cliente concurrente no debe inferir qué petición falló por el orden de llegada de errores sin meta, ni asumir que la operación no se ejecutó. Debe resolver la incertidumbre según su propio contrato. No se prometen acuses ni correlación de cierres/rechazos del transporte.
+
+## Validación estricta opcional del JSON original (S03, en desarrollo)
+
+La modalidad legacy descrita al principio sigue siendo la predeterminada. Activar desde la tarea de arranque, antes de `start()`:
+
+```php
+use Osumi\OsumiFramework\Plugins\OWebsocket;
+
+OWebsocket::setStrictJson(true);
+```
+
+La política añade análisis de la entrada original **antes** del despacho y la autenticación. No modifica las protecciones de transporte, ni las respuestas válidas, ni la representación de ORequest. Un nombre duplicado en cualquier objeto, incluso equivalente tras escapes Unicode, se rechaza (`bad_request`). También se rechazan con `bad_request` los mensajes que exceden el presupuesto de 65 536 bytes o 32 768 nodos de valor (contenedores incluidos). Sintaxis, codificación o profundidad inválidas retornan `invalid_json`. La profundidad es `max_json_depth` existente. Los presupuestos de análisis son fijos en esta fase y solo afectan al modo estricto (y a la recuperación opcional de correlación de S02). Si se eleva o desactiva el límite de transporte de tamaño, el presupuesto de análisis no aumenta; no se promete un máximo absoluto de CPU/RSS. El transporte puede cerrar antes de llegar al dispatcher y no habrá entonces error JSON correlacionado.
+
+La raíz, `action`, `data` y claves directas de parámetros siguen las mismas reglas de envelope. El modo estricto no significa que toda propiedad adicional sea inválida por defecto; cada aplicación define sus contratos. Ejemplo opcional de validador de una acción, permitiendo solo nombres conocidos y un booleano nativo:
+
+```php
+use Osumi\OsumiFramework\Plugins\OWebsocket;
+use Osumi\OsumiFramework\Plugins\OWebsocketJsonValue;
+
+OWebsocket::setStrictJson(true, static function (string $action, OWebsocketJsonValue $root): bool {
+    if ($action !== 'example.update') {
+        return true; // Other action contracts are owned by the application.
+    }
+    $data = $root->getProperty('data');
+    return array_diff($root->getPropertyNames() ?? [], ['action', 'data']) === []
+        && array_diff($data?->getPropertyNames() ?? [], ['requestId', 'enabled']) === []
+        && $data?->getProperty('enabled')?->getBoolean() !== null;
+});
+```
+
+El callback recibe la raíz y el nombre de acción registrado (normalizado por el dispatcher) solo después de comprobar el envelope, acción y autenticación exigida. Se ejecuta sin contexto de socket, no debe hacer operaciones de negocio ni registrar el mensaje. False produce `bad_request`; excepción o retorno no booleano, `server_error`. No se añade un esquema obligatorio ni errores nuevos. Un rechazo estructural por duplicados o presupuesto carece de árbol completo y no se correlaciona. Otros errores de una entrada analizada inequívocamente reutilizan la vista tipada para `meta.requestId` si se habilitó S02; `invalid_json` nunca correlaciona. En modo legacy S02 conserva su extracción diferida.
+
+Dentro del componente, con el ORequest que ha recibido `render` o `run`:
+
+```php
+use Osumi\OsumiFramework\Plugins\OWebsocket;
+use Osumi\OsumiFramework\Plugins\OWebsocketJsonType;
+
+$root = OWebsocket::getOriginalJson($request);
+$data = $root?->getProperty('data');
+$quantity = $data?->getProperty('quantity');
+if ($quantity?->type === OWebsocketJsonType::Number) {
+    $lexeme = $quantity->getNumber(); // Validate exact range/format before conversion.
+}
+```
+
+Por ejemplo, `9223372036854775808`, `1e9999` y `1.0` permanecen números con grafía exacta; no se garantiza que sean representables por PHP o JavaScript. No convertir a float para validar cantidades exactas. Los strings se conservan decodificados como strings; objetos/listas vacíos son distintos y JSON null no equivale a propiedad ausente. El ORequest original sigue usando sus conversiones habituales, incluso para números; el modo estricto no hace seguros sus getters coercitivos por sí mismo. La aplicación debe validar el tipo, rango y precisión antes de usarlo, rechazar valores no representables cuando corresponda y conservar BIGINT/DECIMAL como strings si así lo exige su contrato. No se modifica OFW ni se implementan DTO ni AsyncAPI. La vista es efímera y no debe guardarse más allá de la petición. Consultar [api.md](api.md).
+
+Desactivar con `OWebsocket::setStrictJson(false)`. No hay nuevos temporizadores ni ajustes de Config.json. Los modos estricto y correlación son independientes.

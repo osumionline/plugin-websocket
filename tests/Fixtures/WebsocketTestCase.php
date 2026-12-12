@@ -61,6 +61,7 @@ abstract class WebsocketTestCase extends TestCase {
      */
     private function resetWebsocket(): void {
         OWebsocket::setErrorCorrelation(null);
+        OWebsocket::setStrictJson(false);
         $timer_property = new ReflectionProperty(OWebsocket::class, 'timer_registry');
         $timer_property->getValue()?->detachLoop();
         $timer_property->setValue(null, null);

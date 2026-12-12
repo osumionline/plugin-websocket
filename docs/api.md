@@ -144,3 +144,27 @@ El logger recibe códigos estables y mensajes saneados; se ejecuta sin contexto 
 ## Métodos de bajo nivel
 
 Por compatibilidad y por necesidades del transporte, algunas funciones son públicas pero no son una API habitual de aplicación. `addConnection`, `setCurrentConnectionId`, `withConnectionContext`, `isRegisteredConnection`, `removeConnection`, `removeConnectionObject`, `closeConnectionObject`, `timeoutConnectionObject`, `authenticationTimeoutConnectionObject`, `rejectInboundConnection`, `handleMessage`, `createRequest` y `debug` se emplean por el transporte, dispatcher o tests. No registrar manualmente conexiones Ratchet desde un componente ni cambiar el contexto para enviar datos a otros usuarios. En particular, `removeConnection()` retira el registro del contexto actual sin cerrar necesariamente el transporte: usar `revokeConnection()` para expulsar un socket. `createRequest(array $data): ORequest` construye la petición sintética WS; no es una ruta HTTP. Las demás clases de servidor, admisión, buffers, heartbeat, logging y registros son detalles de implementación, no una API de extensión estable. Las extensiones deben utilizar la fachada, hooks, callbacks y timers documentados.
+
+## JSON original y validación estricta opcional (S03, en desarrollo)
+
+| Método de `OWebsocket` | Contrato |
+|---|---|
+| `setStrictJson(bool $enabled, ?callable $validator = null): void` | Desactivado por defecto. Habilita análisis estructural original, con presupuestos finitos. El validador opcional recibe `(string $action, OWebsocketJsonValue $root): bool`. Configurarlo desde código de confianza; pasar un validador con `false` lanza InvalidArgumentException sin alterar la política. Persiste entre ejecuciones del servidor, como el validador de tokens. |
+| `getOriginalJson(ORequest $request): ?OWebsocketJsonValue` | Raíz tipada inmutable del JSON original para el objeto exacto recibido durante el render del componente. Null en modo legacy, para otra petición o una vez terminado el render (también si lanza). |
+
+`OWebsocketJsonValue` expone `type: OWebsocketJsonType` y los siguientes métodos. No construir nodos manualmente: su constructor es interno. Los valores entregados por el analizador son inmutables; no modificar ORequest ni convertir los números de la vista implícitamente.
+
+| Método | Contrato |
+|---|---|
+| `getProperty(string $name): ?OWebsocketJsonValue` | Propiedad de objeto por nombre exacto decodificado, incluso si es numérico. PHP null si no existe o no es objeto. |
+| `getPropertyNames(): ?array` | Lista de nombres string en orden original, null si no es objeto. |
+| `getItems(): ?array` | Lista de nodos inmutables, null si no es array. |
+| `getString(): ?string` | Cadena JSON decodificada, sin coerción. |
+| `getNumber(): ?string` | Lexema numérico original exacto, no una cadena JSON ni un float convertido. |
+| `getBoolean(): ?bool` | Booleano JSON original, incluso false. |
+
+El enum `OWebsocketJsonType` tiene `Object`, `Array`, `String`, `Number`, `Boolean`, `Null`. Un null JSON es un nodo de tipo `Null`, diferente de la ausencia (PHP null). Cada getter devuelve null si no corresponde al tipo solicitado. Los nombres se comparan después de decodificar escapes, no se normaliza Unicode. La vista conserva tipos, números y estructura, no el espaciado original ni la grafía escapada de strings.
+
+El callback de contrato es síncrono, observacional y sin contexto implícito de conexión; no sustituye al validador de tokens, ni concede permisos de negocio. Se invoca únicamente para acciones registradas con envelope válido y, si son protegidas, después de autenticar. Solo true permite continuar; false retorna `bad_request`; excepción, retorno no booleano o invocación recursiva del validador retorna `server_error`. Las excepciones se registran saneadas. No mutar política, acciones o conexiones desde callbacks. Las comprobaciones de identidad/revisión y parada evitan despachar una petición tras sustituir su asociación durante la validación. Cada despacho captura su política al entrar.
+
+La vista está asociada a un ORequest exacto, no al último mensaje ni al ID de socket. El plugin retira su referencia al salir del render, también ante excepciones y renders anidados. La aplicación no debe retenerla, serializarla, registrar sus valores ni utilizarla como autoridad de identidad. Si el código de aplicación guarda una referencia, el plugin no puede revocarla. Los parámetros históricos de ORequest no cambian: para comprobar precisión/tipos se debe utilizar la vista tipada. Véase [formato y ejemplos](message-format.md).
