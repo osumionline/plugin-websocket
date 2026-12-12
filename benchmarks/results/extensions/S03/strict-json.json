@@ -1,0 +1,292 @@
+{
+    "php": "8.6.0",
+    "php_binary": "/opt/plesk/php/8.6/bin/php",
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "depth": 64,
+    "max_bytes": 65536,
+    "max_nodes": 32768,
+    "samples": 5,
+    "cases": {
+        "request": {
+            "bytes": 58,
+            "iterations_per_sample": 2000,
+            "legacy_outcome": "ok",
+            "strict_outcome": "ok",
+            "strict_correlated_id": null,
+            "legacy": {
+                "samples_us_per_call": [
+                    0.955392,
+                    0.958072,
+                    0.9831135000000001,
+                    0.9946055,
+                    0.98891
+                ],
+                "median_us_per_call": 0.9831135000000001,
+                "max_peak_delta_bytes": 1112
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    4.4569715,
+                    5.525725499999999,
+                    4.752875,
+                    5.6523525,
+                    5.246292499999999
+                ],
+                "median_us_per_call": 5.246292499999999,
+                "max_peak_delta_bytes": 2400
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    5.0278595,
+                    4.710856,
+                    4.176512,
+                    4.2452404999999995,
+                    4.1106735
+                ],
+                "median_us_per_call": 4.2452404999999995,
+                "max_peak_delta_bytes": 2400
+            }
+        },
+        "nested": {
+            "bytes": 138,
+            "iterations_per_sample": 1000,
+            "legacy_outcome": "ok",
+            "strict_outcome": "ok",
+            "strict_correlated_id": null,
+            "legacy": {
+                "samples_us_per_call": [
+                    1.976818,
+                    1.97254,
+                    1.978321,
+                    1.959155,
+                    1.965606
+                ],
+                "median_us_per_call": 1.97254,
+                "max_peak_delta_bytes": 1928
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    9.069323,
+                    8.647244,
+                    8.722885,
+                    8.701184999999999,
+                    9.107755
+                ],
+                "median_us_per_call": 8.722885,
+                "max_peak_delta_bytes": 4584
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    8.805620000000001,
+                    8.968495,
+                    9.483287,
+                    10.379363999999999,
+                    9.663174000000001
+                ],
+                "median_us_per_call": 9.483287,
+                "max_peak_delta_bytes": 4584
+            }
+        },
+        "wide": {
+            "bytes": 64062,
+            "iterations_per_sample": 20,
+            "legacy_outcome": "ok",
+            "strict_outcome": "ok",
+            "strict_correlated_id": null,
+            "legacy": {
+                "samples_us_per_call": [
+                    2305.72915,
+                    2470.70575,
+                    2550.11625,
+                    2538.6342999999997,
+                    2396.92275
+                ],
+                "median_us_per_call": 2470.70575,
+                "max_peak_delta_bytes": 529552
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    12086.08945,
+                    11705.5011,
+                    12661.720599999999,
+                    13828.74345,
+                    11927.351050000001
+                ],
+                "median_us_per_call": 12086.08945,
+                "max_peak_delta_bytes": 3619360
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    11705.494550000001,
+                    11668.957699999999,
+                    13813.622650000001,
+                    12900.5939,
+                    12911.89955
+                ],
+                "median_us_per_call": 12900.5939,
+                "max_peak_delta_bytes": 3619360
+            }
+        },
+        "duplicate_late": {
+            "bytes": 64087,
+            "iterations_per_sample": 20,
+            "legacy_outcome": "ok",
+            "strict_outcome": "bad_request",
+            "strict_correlated_id": null,
+            "legacy": {
+                "samples_us_per_call": [
+                    2174.2617999999998,
+                    2239.16565,
+                    2379.27725,
+                    2282.0889500000003,
+                    2240.1034
+                ],
+                "median_us_per_call": 2240.1034,
+                "max_peak_delta_bytes": 529552
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    8974.8712,
+                    9045.1456,
+                    10183.46225,
+                    9521.5427,
+                    10663.40995
+                ],
+                "median_us_per_call": 9521.5427,
+                "max_peak_delta_bytes": 3090032
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    10752.5497,
+                    12150.286,
+                    12087.0748,
+                    12798.0862,
+                    11183.25175
+                ],
+                "median_us_per_call": 12087.0748,
+                "max_peak_delta_bytes": 3090032
+            }
+        },
+        "bad_envelope": {
+            "bytes": 33,
+            "iterations_per_sample": 2000,
+            "legacy_outcome": "bad_request",
+            "strict_outcome": "bad_request",
+            "strict_correlated_id": "bench-id",
+            "legacy": {
+                "samples_us_per_call": [
+                    0.5443785,
+                    0.5801605,
+                    0.580681,
+                    0.578602,
+                    0.578958
+                ],
+                "median_us_per_call": 0.578958,
+                "max_peak_delta_bytes": 944
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    3.5359935,
+                    3.4836205,
+                    3.658623,
+                    3.3946445,
+                    3.191319
+                ],
+                "median_us_per_call": 3.4836205,
+                "max_peak_delta_bytes": 2048
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    3.917708,
+                    4.2196875,
+                    3.960989,
+                    3.736173,
+                    3.880869
+                ],
+                "median_us_per_call": 3.917708,
+                "max_peak_delta_bytes": 2048
+            }
+        },
+        "malformed_late": {
+            "bytes": 64063,
+            "iterations_per_sample": 20,
+            "legacy_outcome": "invalid_json",
+            "strict_outcome": "invalid_json",
+            "strict_correlated_id": null,
+            "legacy": {
+                "samples_us_per_call": [
+                    1311.7435,
+                    1302.5733500000001,
+                    1297.1557,
+                    1305.7934,
+                    1298.2257
+                ],
+                "median_us_per_call": 1302.5733500000001,
+                "max_peak_delta_bytes": 529480
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    1181.00795,
+                    1162.3591000000001,
+                    1191.3047,
+                    1167.37995,
+                    1168.21255
+                ],
+                "median_us_per_call": 1168.21255,
+                "max_peak_delta_bytes": 216
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    1197.4451999999999,
+                    1223.7925500000001,
+                    1179.5362,
+                    1160.59175,
+                    1189.4928
+                ],
+                "median_us_per_call": 1189.4928,
+                "max_peak_delta_bytes": 216
+            }
+        },
+        "oversize": {
+            "bytes": 65573,
+            "iterations_per_sample": 20,
+            "legacy_outcome": "ok",
+            "strict_outcome": "bad_request",
+            "strict_correlated_id": null,
+            "legacy": {
+                "samples_us_per_call": [
+                    104.27805000000001,
+                    103.448,
+                    92.25355,
+                    96.84915,
+                    78.69314999999999
+                ],
+                "median_us_per_call": 96.84915,
+                "max_peak_delta_bytes": 70664
+            },
+            "strict": {
+                "samples_us_per_call": [
+                    0.26,
+                    0.23895,
+                    0.28255,
+                    0.243,
+                    0.23545
+                ],
+                "median_us_per_call": 0.243,
+                "max_peak_delta_bytes": 216
+            },
+            "strict_with_correlation": {
+                "samples_us_per_call": [
+                    0.29905000000000004,
+                    0.259,
+                    0.24844999999999998,
+                    0.46335000000000004,
+                    0.247
+                ],
+                "median_us_per_call": 0.259,
+                "max_peak_delta_bytes": 216
+            }
+        }
+    }
+}
