@@ -67,9 +67,13 @@ Los números devueltos cuentan conexiones retiradas lógicamente, no confirmacio
 | `broadcastAuthenticated(string $json): void` | Sockets que pasan individualmente una validación fresca. |
 | `sendToChannel(string $channel, string $json): int` | Miembros que pasan credenciales y permisos de canal. |
 | `sendToChannels(array $channels, string $json): int` | Unión de canales, una entrega por conexión autorizada. |
+| `sendToChannelDetailed(string $channel, string $json): OWebsocketDeliveryResult` | Mismo envío protegido con resultado agregado. |
+| `sendToChannelsDetailed(array $channels, string $json): OWebsocketDeliveryResult` | Unión protegida con contadores por socket y motivo de aborto. |
 | `isValidJson(string $json): bool` | Comprueba JSON válido con el decoder general de PHP; no valida el envelope de petición. |
 
 Las operaciones requieren JSON válido. Si el destino no existe, no pasa las comprobaciones o el servidor está parando, no se realiza su envío. Los retornos bool/int indican aceptación de llamada por el transporte, no recepción del navegador; los métodos void no devuelven un contador. El fallo de transporte retira el socket afectado y no debe bloquear a otros destinatarios. Los métodos directos y broadcast públicos no sustituyen autorización de la aplicación. La respuesta de una acción protegida se basa en la validación al inicio del despacho y comprueba que la asociación original siga vigente antes de enviarla; no vuelve a validar el token automáticamente al final del render. La aplicación debe mantener la consistencia de permisos y transacciones que requiera cada acción.
+
+Los métodos detallados devuelven un resultado inmutable de una llamada, sin IDs, canales, credenciales ni cuerpo. Distinguen ausencia de destinatarios, denegaciones, snapshots obsoletos, fallos técnicos, aceptación del transporte e interrupción del lote. No modifican las firmas ni el retorno de los métodos tradicionales. Consultar [resultados de distribución](delivery-results.md) para invariantes, precedencia, ejemplos y límites.
 
 ## Canales
 

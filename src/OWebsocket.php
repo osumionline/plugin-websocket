@@ -403,7 +403,8 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function setValidateMethod(callable $validate_method): void {
-		self::$validate_method = Closure::fromCallable($validate_method);
+		// Each installation invalidates snapshots, even when the callable is reused.
+		self::$validate_method = static fn (string $token): mixed => $validate_method($token);
 		self::debug('validator_configured', 'Token validation method configured.');
 	}
 
@@ -1482,6 +1483,41 @@ final class OWebsocket {
 	 * @return int Number of successful transport send calls.
 	 */
 	public static function sendToChannels(array $channels, string $json): int {
+		return self::distributeChannels($channels, $json, false);
+	}
+
+	/**
+	 * Deliver to a protected channel and report aggregate outcomes of the attempt.
+	 * @param string $channel Case-sensitive channel name.
+	 * @param string $json JSON payload.
+	 * @throws \InvalidArgumentException If the channel name is invalid.
+	 * @return OWebsocketDeliveryResult Aggregate result, not a receipt.
+	 */
+	public static function sendToChannelDetailed(string $channel, string $json): OWebsocketDeliveryResult {
+		return self::sendToChannelsDetailed([$channel], $json);
+	}
+
+	/**
+	 * Deliver once per exact socket across the selected union with detailed outcomes.
+	 * @param list<string> $channels Case-sensitive channel names.
+	 * @param string $json JSON payload.
+	 * @throws \InvalidArgumentException If the channel list or any name is invalid.
+	 * @return OWebsocketDeliveryResult Aggregate result, not a receipt.
+	 */
+	public static function sendToChannelsDetailed(array $channels, string $json): OWebsocketDeliveryResult {
+		return self::distributeChannels($channels, $json, true);
+	}
+
+	/**
+	 * Shared engine for legacy counts and detailed distribution. No callbacks are
+	 * invoked until all names are checked and the exact recipient union is captured.
+	 * The legacy path avoids aggregate counters and anonymous recipient snapshots.
+	 * @param list<string> $channels Selected channels.
+	 * @param string $json JSON payload.
+	 * @param bool $detailed Whether to collect the aggregate result.
+	 * @return int|OWebsocketDeliveryResult Accepted count or detailed result.
+	 */
+	private static function distributeChannels(array $channels, string $json, bool $detailed): int|OWebsocketDeliveryResult {
 		if (!array_is_list($channels)) {
 			throw new \InvalidArgumentException('Invalid WebSocket channel list.');
 		}
@@ -1496,9 +1532,21 @@ final class OWebsocket {
 		$policy = self::$channel_authorizer;
 		$validator = self::$validate_method;
 		$registry = self::$channel_registry;
-		if ($policy === null || $registry === null || self::$authorizing_channel || self::$stopping
-			|| !self::isValidJson($json)) {
+		// Preserve the legacy early exit, including skipping JSON decoding when disabled.
+		if (!$detailed && ($policy === null || $registry === null || self::$authorizing_channel || self::$stopping)) {
 			return 0;
+		}
+		$abort = match (true) {
+			self::$stopping => OWebsocketDeliveryAbortReason::Stopping,
+			self::$authorizing_channel || self::$validating_token => OWebsocketDeliveryAbortReason::Reentrant,
+			!self::isValidJson($json) => OWebsocketDeliveryAbortReason::InvalidJson,
+			$unique === [] => null,
+			$policy === null => OWebsocketDeliveryAbortReason::MissingAuthorizer,
+			$validator === null => OWebsocketDeliveryAbortReason::MissingValidator,
+			default => null,
+		};
+		if ($abort !== null || $unique === [] || $registry === null) {
+			return $detailed ? new OWebsocketDeliveryResult(0, 0, 0, 0, 0, 0, 0, 0, $abort) : 0;
 		}
 		$recipients = [];
 		foreach (array_keys($unique) as $channel) {
@@ -1507,7 +1555,7 @@ final class OWebsocket {
 					continue;
 				}
 				$entry = self::$connections[$socket->resourceId];
-				if ($entry['user_id'] === null || $entry['token'] === null || trim($entry['token']) === '') {
+				if (!$detailed && ($entry['user_id'] === null || $entry['token'] === null || trim($entry['token']) === '')) {
 					continue;
 				}
 				$key = spl_object_id($socket);
@@ -1516,6 +1564,8 @@ final class OWebsocket {
 			}
 		}
 		$sent = 0;
+		$counts = $detailed ? array_fill_keys(['denied', 'skipped', 'authenticationFailures', 'authorizationFailures', 'transportFailures'], 0) : [];
+		$attempt_failures = 0;
 		foreach ($recipients as $recipient) {
 			if (self::$stopping || self::$channel_authorizer !== $policy || self::$validate_method !== $validator
 				|| self::$channel_registry !== $registry) {
@@ -1525,25 +1575,121 @@ final class OWebsocket {
 			$revision = $recipient['revision'];
 			$memberships = array_filter($recipient['memberships'], static fn (object $stamp, string $channel): bool =>
 				$registry->membershipStamp($channel, $socket) === $stamp, ARRAY_FILTER_USE_BOTH);
-			if ($memberships === [] || self::validateConnection($socket, $revision) !== OWebsocketOperationOutcome::Success || self::$validate_method !== $validator) {
+			if ($memberships === []) {
+				if ($detailed) {
+					$counts['skipped']++;
+				}
 				continue;
 			}
+			$validated = self::validateConnection($socket, $revision);
+			if ($validated !== OWebsocketOperationOutcome::Success || self::$validate_method !== $validator) {
+				if ($detailed) {
+					if (self::isTechnicalCallbackFailure($validated)) {
+						$counts['authenticationFailures']++;
+					} elseif ($validated === OWebsocketOperationOutcome::Denied
+						&& self::channelBatchAbortReason($policy, $validator, $registry) === null
+						&& self::hasConnectionRevision($socket, $revision)
+						&& self::hasOriginalMembership($registry, $socket, $memberships)) {
+						$counts['denied']++;
+					} else {
+						$counts['skipped']++;
+					}
+				}
+				continue;
+			}
+			$failed = false;
+			$denied_memberships = [];
 			foreach ($memberships as $channel => $stamp) {
 				if (self::$channel_registry !== $registry || $registry->membershipStamp($channel, $socket) !== $stamp
 					|| self::$validate_method !== $validator) {
 					continue;
 				}
-				if (self::authorizeChannel($policy, $channel, $socket, $revision) === OWebsocketOperationOutcome::Success
-					&& self::$validate_method === $validator && self::$channel_registry === $registry
-					&& $registry->membershipStamp($channel, $socket) === $stamp) {
-					if (self::deliver($socket, $json) === OWebsocketOperationOutcome::Success) {
+				$outcome = self::authorizeChannel($policy, $channel, $socket, $revision);
+				if ($outcome === OWebsocketOperationOutcome::Success && self::$validate_method === $validator
+					&& self::$channel_registry === $registry && $registry->membershipStamp($channel, $socket) === $stamp) {
+					$delivery = self::deliver($socket, $json);
+					if ($delivery === OWebsocketOperationOutcome::Success) {
 						$sent++;
+					} elseif ($detailed) {
+						$counts[$delivery === OWebsocketOperationOutcome::TransportFailed ? 'transportFailures' : 'skipped']++;
 					}
-					break;
+					continue 2;
+				}
+				if ($detailed) {
+					if (self::isTechnicalCallbackFailure($outcome)) {
+						$failed = true;
+						$attempt_failures++;
+					} elseif ($outcome === OWebsocketOperationOutcome::Denied) {
+						$denied_memberships[$channel] = $stamp;
+					}
+				}
+			}
+			if ($detailed) {
+				if ($failed) {
+					$counts['authorizationFailures']++;
+				} elseif ($denied_memberships !== [] && self::channelBatchAbortReason($policy, $validator, $registry) === null
+					&& self::hasConnectionRevision($socket, $revision)
+					&& self::hasOriginalMembership($registry, $socket, $denied_memberships)) {
+					$counts['denied']++;
+				} else {
+					$counts['skipped']++;
 				}
 			}
 		}
-		return $sent;
+		// Check also after the final recipient: a completed send callback can
+		// invalidate the batch without undoing an already accepted transport call.
+		return $detailed ? new OWebsocketDeliveryResult(count($recipients), $sent, $counts['denied'],
+			$counts['skipped'], $counts['authenticationFailures'], $counts['authorizationFailures'],
+			$counts['transportFailures'], $attempt_failures, self::channelBatchAbortReason($policy, $validator, $registry)) : $sent;
+	}
+
+	/**
+	 * Determine whether a captured batch may still authorize recipients.
+	 * @param Closure $policy Original channel policy.
+	 * @param Closure $validator Original credential validator.
+	 * @param OWebsocketChannelRegistry $registry Original membership registry.
+	 * @return OWebsocketDeliveryAbortReason|null Current interruption, if any.
+	 */
+	private static function channelBatchAbortReason(Closure $policy, Closure $validator,
+		OWebsocketChannelRegistry $registry): ?OWebsocketDeliveryAbortReason {
+		return match (true) {
+			self::$stopping => OWebsocketDeliveryAbortReason::Stopping,
+			self::$channel_authorizer !== $policy => OWebsocketDeliveryAbortReason::PolicyChanged,
+			self::$validate_method !== $validator => OWebsocketDeliveryAbortReason::ValidatorChanged,
+			self::$channel_registry !== $registry => OWebsocketDeliveryAbortReason::RegistryChanged,
+			default => null,
+		};
+	}
+
+	/**
+	 * Distinguish technical callback failure from a permission decision or stale state.
+	 * @param OWebsocketOperationOutcome $outcome Stage result.
+	 * @return bool Whether a stage could not complete its callback contract.
+	 */
+	private static function isTechnicalCallbackFailure(OWebsocketOperationOutcome $outcome): bool {
+		return match ($outcome) {
+			OWebsocketOperationOutcome::CallbackFailed, OWebsocketOperationOutcome::InvalidCallbackResult,
+			OWebsocketOperationOutcome::Unavailable, OWebsocketOperationOutcome::Reentrant => true,
+			default => false,
+		};
+	}
+
+	/**
+	 * Check whether at least one original selected membership is still present.
+	 * Used only when classifying a non-accepted detailed result.
+	 * @param OWebsocketChannelRegistry $registry Original membership registry.
+	 * @param ConnectionInterface $socket Exact recipient.
+	 * @param array<string,object> $memberships Original membership stamps.
+	 * @return bool Whether any supplied membership remains unchanged.
+	 */
+	private static function hasOriginalMembership(OWebsocketChannelRegistry $registry, ConnectionInterface $socket,
+		array $memberships): bool {
+		foreach ($memberships as $channel => $stamp) {
+			if ($registry->membershipStamp($channel, $socket) === $stamp) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

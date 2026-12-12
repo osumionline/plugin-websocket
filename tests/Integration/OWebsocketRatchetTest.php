@@ -232,6 +232,38 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Timer-driven detailed union reports denials and a single real accepted send.
+     * @return void
+     */
+    public function testDetailedChannelUnionWithRealPeers(): void {
+        $expired = $this->client();
+        $valid = $this->client();
+        $admin = $this->client();
+        $anonymous = $this->client();
+        self::assertSame(['status' => 'ok'], $expired->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $valid->request('login', ['token' => 'fixture-a2']));
+        self::assertSame(['status' => 'ok'], $admin->request('login', ['token' => 'fixture-b']));
+        foreach ([$expired, $valid, $admin] as $client) {
+            self::assertTrue($client->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+        }
+        self::assertTrue($valid->request('channel-probe', ['operation' => 'authorized-extra'])['changed']);
+        self::assertSame(['status' => 'ok'], $admin->request('channel-probe', ['operation' => 'push-detailed']));
+        self::assertSame(['event' => 'channel'], $valid->receiveJson());
+        foreach ([$valid, $expired, $admin, $anonymous] as $client) {
+            $marker = $client->receiveJson();
+            self::assertSame('marker', $marker['event']);
+            $expected = ['candidates' => 3, 'authorized' => 1, 'accepted' => 1, 'denied' => 2,
+                'skipped' => 0, 'authenticationFailures' => 0, 'authorizationFailures' => 0,
+                'transportFailures' => 0, 'authorizationAttemptFailures' => 0, 'unprocessed' => 0,
+                'aborted' => false, 'abortReason' => null];
+            $actual = $marker['result'];
+            ksort($expected);
+            ksort($actual);
+            self::assertSame($expected, $actual);
+        }
+    }
+
+    /**
      * A source registered before start dispatches events without an incoming push action.
      * @return void
      */
