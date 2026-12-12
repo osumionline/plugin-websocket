@@ -46,3 +46,42 @@ Ejemplo: `{"status":"error","error":"bad_request"}`. Los errores JSON de aplicac
 ## Migración desde 1.0.1
 
 Enviar `{}` en `data` si no hay parámetros. En PHP, cuando se genera una petición con un array vacío de parámetros, es necesario convertir el valor directo de `data` en objeto, por ejemplo `json_encode(['action' => 'ping', 'data' => (object) []], JSON_THROW_ON_ERROR)`. En JavaScript/TypeScript, usar `JSON.stringify({ action: 'ping', data: {} })`. Revisar las peticiones extremadamente anidadas y utilizar un límite apropiado si la aplicación necesita mayor profundidad.
+
+## Correlación opcional de errores del dispatcher (S02)
+
+Disponible en la rama de desarrollo posterior a 2.0.0. Está desactivada por defecto. Se configura desde código de servidor, antes de `start()` (no se añade una clave a Config.json):
+
+```php
+use Osumi\OsumiFramework\Plugins\OWebsocket;
+
+OWebsocket::setErrorCorrelation(['data', 'requestId'], 36);
+```
+
+La ruta es una lista de uno a ocho nombres exactos de propiedades de objetos JSON, no un JSONPath ni una ruta con índices de lista. Por ejemplo `['requestId']` selecciona la raíz y `['data', 'requestId']` selecciona el interior de `data`. Cada nombre debe ser un string UTF-8 no vacío de hasta 128 bytes. El límite de longitud del identificador es un entero de 1 a 128 bytes (64 por defecto). El identificador debe ser un string ASCII que cumpla `[A-Za-z0-9][A-Za-z0-9._:-]*`, sin coerción, espacios ni recorte. No se exige UUID ni se verifica su unicidad entre peticiones: la aplicación y el cliente definen esa convención. Usar un campo dedicado y no secreto, nunca seleccionar un token, contraseña u otro dato privado. La configuración inválida lanza `InvalidArgumentException` y conserva la anterior. `setErrorCorrelation(null)` desactiva la política. Persiste entre arranques como el validador; cada despacho captura su política al entrar.
+
+Petición (acción ilustrativa):
+
+```json
+{"action":"example.read","data":{"requestId":"a129ff10","page":1}}
+```
+
+Si la acción no existe y se puede recuperar inequívocamente su ID:
+
+```json
+{"status":"error","error":"unknown_action","meta":{"requestId":"a129ff10"}}
+```
+
+El destino de salida es siempre `meta.requestId`. Solo cambia el error generado por el dispatcher, no un error o respuesta JSON devueltos por un componente ni los eventos enviados mediante otras APIs. No se añade el nombre de la acción, versión, hora, payload, claims ni detalles de excepciones. El campo se conserva dentro de `data` si estaba allí, igual que antes: el plugin no lo quita de `ORequest` ni modifica automáticamente las respuestas satisfactorias. La aplicación puede decidir su envelope de éxito y correlación; cuando necesite acceder a la estructura original y no coaccionada, utilizará la futura API de S03.
+
+| Situación | Resultado |
+|---|---|
+| `unknown_action`, `bad_request`, `unauthorized`, `invalid_response`, `server_error` con ID válido | Error nativo con `meta.requestId` |
+| `invalid_json` (incluida profundidad/decodificación inválida) | Error sin meta |
+| ID ausente, inválido, no string, demasiado largo, ruta atraviesa una lista | Error sin meta |
+| Cualquier propiedad duplicada en cualquier objeto, incluso si su valor coincide o utiliza escapes equivalentes | Error sin meta |
+| Análisis supera presupuesto (64 KiB o 32768 nodos) | Error sin meta |
+| Correlación desactivada | Formato anterior exacto |
+
+Se analiza el documento original **solo al generar un error nativo correlacionable**, utilizando la profundidad efectiva del dispatcher y las protecciones de transporte ya existentes. No se analiza en esta modalidad el camino satisfactorio, ni se reconstruye el árbol completo al extraer un ID: se comprueban todos los nombres decodificados y se extrae solo el string seleccionado. La comprobación de duplicados es conservadora y global; no se devuelve un ID parcial si aparece un duplicado al final del documento. Los presupuestos de extracción son independientes de `max_message_bytes`; aunque se aumente o desactive el límite de transporte, no se hace extracción por encima de 65536 bytes. No cambia la aceptación legacy de JSON duplicado ni el código de error que habría producido 2.0.0. El modo estricto es un bloque separado.
+
+El ID es local a la llamada y a su socket original, no un estado global de la petición. El dispatcher comprueba la identidad exacta del socket antes de responder, también ante cambios de contexto o revocación. No hay un registro de IDs pendientes ni deduplicación, autorización, idempotencia o reintentos basados en ID. Nunca registrar identificadores ni cuerpos de petición en los logs del plugin; los logs existentes conservan eventos saneados. Un cliente concurrente no debe inferir qué petición falló por el orden de llegada de errores sin meta, ni asumir que la operación no se ejecutó. Debe resolver la incertidumbre según su propio contrato. No se prometen acuses ni correlación de cierres/rechazos del transporte.

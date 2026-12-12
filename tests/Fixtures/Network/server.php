@@ -61,6 +61,11 @@ try {
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';
+    if ($mode === 'error-correlation') {
+        OWebsocket::setErrorCorrelation(['data', 'requestId'], 36);
+        OWebsocketAction::register('invalid-response', \Osumi\OsumiFramework\Plugins\Tests\Fixtures\InvalidResponseComponent::class);
+        OWebsocketAction::register('broken', \Osumi\OsumiFramework\Plugins\Tests\Fixtures\Ofw\BrokenComponent::class);
+    }
     $external_scenario_id = $mode === 'external-scenario' ? ExternalScenario::register($root) : null;
     if ($mode === 'external-events') {
         // A simulated independent source, registered before the server starts.

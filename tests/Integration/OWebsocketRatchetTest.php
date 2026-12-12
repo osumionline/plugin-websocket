@@ -88,6 +88,36 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Correlate native errors in pipelined requests without affecting another socket.
+     * @return void
+     */
+    public function testCorrelatedDispatcherErrorsWithRealPeers(): void {
+        $this->server = new LocalServer('error-correlation');
+        $first = $this->client();
+        $second = $this->client();
+        $first->sendFrames([
+            [1, '{"action":"missing","data":{"requestId":"first"}}', true],
+            [1, '{"action":"private-counter","data":{"requestId":"second"}}', true],
+            [1, '{"action":"counter","data":{"number":42,"requestId":"success"}}', true],
+            [1, '{"action":"broken","data":{"requestId":"third"}}', true],
+            [1, '{"action":"invalid-response","data":{"requestId":"fourth"}}', true],
+        ]);
+        self::assertSame(['status' => 'error', 'error' => 'unknown_action', 'meta' => ['requestId' => 'first']], $first->receiveJson());
+        self::assertSame(['status' => 'error', 'error' => 'unauthorized', 'meta' => ['requestId' => 'second']], $first->receiveJson());
+        self::assertSame(['status' => 'ok', 'calls' => 1, 'number' => 42, 'userId' => 0], $first->receiveJson());
+        self::assertSame(['status' => 'error', 'error' => 'server_error', 'meta' => ['requestId' => 'third']], $first->receiveJson());
+        self::assertSame(['status' => 'error', 'error' => 'invalid_response', 'meta' => ['requestId' => 'fourth']], $first->receiveJson());
+        self::assertSame(['status' => 'error', 'error' => 'bad_request', 'meta' => ['requestId' => 'fifth']],
+            $second->rawRequest('{"data":{"requestId":"fifth"}}'));
+        self::assertSame(['status' => 'error', 'error' => 'invalid_json'], $second->rawRequest('{"data":{"requestId":"partial"}'));
+        self::assertSame(['status' => 'error', 'error' => 'unknown_action'],
+            $first->rawRequest('{"action":"missing","data":{"requestId":"ambiguous","\\u0072equestId":"other"}}'));
+        self::assertSame(['status' => 'error', 'error' => 'unknown_action'], $second->request('missing'));
+        self::assertSame('ok', $first->request('counter')['status']);
+        self::assertStringNotContainsString('fixture-private-error', $this->server->output());
+    }
+
+    /**
      * Real transport counts distinguish logical associations from admission slots.
      * @return void
      */

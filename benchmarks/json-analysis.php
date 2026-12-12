@@ -44,12 +44,15 @@ function measureAnalysis(Closure $operation, int $iterations): array {
 
 $wide = '[' . str_repeat('0,', 32766) . '0]';
 $lateDuplicate = '{"name":0,"values":[' . str_repeat('0,', 16000) . '0],"\\u006eame":1}';
+$wideRequestPrefix = '{"action":"missing","data":{"requestId":"bench-id","values":[';
+$wideRequest = $wideRequestPrefix . str_repeat('0,', 32000) . '0]}}';
 $escaped = '"' . str_repeat('\\u0061', 10922) . '"';
 $cases = [
     'request' => ['{"action":"example.read","data":{"requestId":"a129ff10","page":1}}', 2000, true, null],
     'nested' => ['{"action":"example.update","data":{"items":[{"id":"9223372036854775808","quantity":2,"enabled":true}],"options":{},"tags":[],"value":null,"number":1e9999}}', 1000, true, null],
     'depth_boundary' => [str_repeat('[', 63) . '0' . str_repeat(']', 63), 200, true, null],
     'wide_boundary' => [$wide, 20, true, null],
+    'wide_request' => [$wideRequest, 20, true, null],
     'escaped_boundary' => [$escaped, 20, true, null],
     'duplicate_late' => [$lateDuplicate, 20, true, OWebsocketJsonAnalysisError::DuplicateProperty],
     'malformed_late' => [$wide . '!', 20, false, OWebsocketJsonAnalysisError::InvalidJson],
@@ -69,11 +72,18 @@ $result = [
     'cases' => [],
 ];
 foreach ($cases as $name => [$message, $iterations, $native_valid, $expected_error]) {
+    $expected_id = match ($name) {
+        'request' => 'a129ff10',
+        'wide_request' => 'bench-id',
+        default => $expected_error,
+    };
     $result['cases'][$name] = [
         'bytes' => strlen($message),
         'iterations_per_sample' => $iterations,
         'native_valid' => $native_valid,
         'analysis_outcome' => $expected_error?->value ?? 'value',
+        'extraction_outcome' => $expected_id instanceof OWebsocketJsonAnalysisError ? $expected_id->value : ($expected_id === null ? 'missing' : 'string'),
+        'string_extraction' => measureAnalysis(static fn (): bool => OWebsocketJsonAnalyzer::extractString($message, ['data', 'requestId']) === $expected_id, $iterations),
         'native_validation' => measureAnalysis(static fn (): bool => json_validate($message, 64) === $native_valid, $iterations),
         'typed_analysis' => measureAnalysis(static function () use ($message, $expected_error): bool {
             $value = OWebsocketJsonAnalyzer::analyze($message);

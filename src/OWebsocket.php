@@ -105,6 +105,9 @@ final class OWebsocket {
 	/** @var int Incoming JSON decoder depth for the current server run. */
 	private static int $max_json_depth = OWebsocketMessageEnvelope::DEFAULT_DEPTH;
 
+	/** @var OWebsocketErrorCorrelation|null Optional dispatcher error correlation policy. */
+	private static ?OWebsocketErrorCorrelation $error_correlation = null;
+
 	/**
 	 * Check whether a server run is active, including its shutdown phase.
 	 * @return bool Whether start() owns a running server.
@@ -1572,6 +1575,19 @@ final class OWebsocket {
 	}
 
 	/**
+	 * Configure optional correlation of native dispatcher errors. Null disables it.
+	 * The policy persists across server runs, like the token validator.
+	 * Use a dedicated, non-secret request identifier; never select a credential field.
+	 * @param list<string>|null $path Exact object-property path, or null to disable.
+	 * @param int $max_length Maximum ASCII identifier length in bytes (1..128).
+	 * @throws \InvalidArgumentException For an invalid enabled policy.
+	 * @return void
+	 */
+	public static function setErrorCorrelation(?array $path, int $max_length = 64): void {
+		self::$error_correlation = $path === null ? null : new OWebsocketErrorCorrelation($path, $max_length);
+	}
+
+	/**
 	 * Process a websocket message
 	 *
 	 * @param string $message Received websocket message
@@ -1579,10 +1595,17 @@ final class OWebsocket {
 	 * @return void
 	 */
 	public static function handleMessage(string $message): void {
-		$envelope = OWebsocketMessageEnvelope::parse($message, self::$max_json_depth);
+		$sender_id = self::$current_connection_id;
+		$sender = $sender_id === null ? null : (self::$connection_objects[$sender_id] ?? null);
+		if ($sender === null || self::$stopping) {
+			return;
+		}
+		$correlation = self::$error_correlation;
+		$depth = self::$max_json_depth;
+		$envelope = OWebsocketMessageEnvelope::parse($message, $depth);
 		if ($envelope instanceof OWebsocketError) {
 			self::debug('message_rejected', 'Invalid message envelope.');
-			self::send(self::getErrorJson($envelope));
+			self::sendDispatcherError($sender, $envelope, $message, $correlation, $depth);
 			return;
 		}
 
@@ -1593,15 +1616,13 @@ final class OWebsocket {
 
 		if (is_null($action_definition)) {
 			self::debug('unknown_action', 'Unknown action received.');
-			self::send(self::getErrorJson(OWebsocketError::UnknownAction));
+			self::sendDispatcherError($sender, OWebsocketError::UnknownAction, $message, $correlation, $depth);
 			return;
 		}
 
 		self::debug('action_dispatch', 'Executing WebSocket action.');
 
-		$sender_id = self::$current_connection_id;
-		$sender = $sender_id === null ? null : (self::$connection_objects[$sender_id] ?? null);
-		if ($sender === null || self::$stopping) {
+		if (self::$current_connection_id !== $sender_id || !self::isRegisteredConnection($sender) || self::$stopping) {
 			return;
 		}
 		$revision = null;
@@ -1611,7 +1632,7 @@ final class OWebsocket {
 				self::debug('authorization_denied', 'Protected action denied.');
 				// Never send the error to a replacement socket or a different context.
 				if (self::$current_connection_id === $sender_id && self::isRegisteredConnection($sender)) {
-					self::send(self::getErrorJson(OWebsocketError::Unauthorized));
+					self::sendDispatcherError($sender, OWebsocketError::Unauthorized, $message, $correlation, $depth);
 				}
 				return;
 			}
@@ -1623,11 +1644,11 @@ final class OWebsocket {
 			$response = self::executeComponent($action_definition['component_class'], $request);
 			if (!self::isValidJson($response)) {
 				OWebsocketLogger::write('error', 'invalid_component_response', 'WebSocket component returned invalid JSON.');
-				$response = self::getErrorJson(OWebsocketError::InvalidResponse);
+				$response = self::getErrorJson(OWebsocketError::InvalidResponse, $message, $correlation, $depth);
 			}
 		} catch (Throwable $e) {
 			OWebsocketLogger::write('error', 'component_failed', 'Server error while executing WebSocket action.');
-			$response = self::getErrorJson(OWebsocketError::ServerError);
+			$response = self::getErrorJson(OWebsocketError::ServerError, $message, $correlation, $depth);
 		}
 
 		// A synchronous action may close, replace or reassociate its own socket.
@@ -1790,20 +1811,39 @@ final class OWebsocket {
 	}
 
 	/**
-	 * Generate a standard error JSON response
-	 *
-	 * @param OWebsocketError $error Error code
-	 *
-	 * @return string JSON error response
+	 * Reply only to the exact original sender of an early dispatcher error.
+	 * @param ConnectionInterface $sender Original transport socket.
+	 * @param OWebsocketError $error Native dispatcher error.
+	 * @param string $message Original request document.
+	 * @param OWebsocketErrorCorrelation|null $correlation Policy captured at dispatch entry.
+	 * @param int $depth Original incoming decoder depth.
+	 * @return void
 	 */
-	private static function getErrorJson(OWebsocketError $error): string {
-		return json_encode(
-			[
-				'status' => 'error',
-				'error' => $error->value
-			],
-			JSON_UNESCAPED_UNICODE
-		) ?: '{"status":"error","error":"server_error"}';
+	private static function sendDispatcherError(ConnectionInterface $sender, OWebsocketError $error, string $message, ?OWebsocketErrorCorrelation $correlation, int $depth): void {
+		if (self::$stopping || self::$current_connection_id !== $sender->resourceId || !self::isRegisteredConnection($sender)) {
+			return;
+		}
+		self::deliver($sender, self::getErrorJson($error, $message, $correlation, $depth));
+	}
+
+	/**
+	 * Generate a native error, adding only an explicitly enabled, validated request ID.
+	 * The ordinary successful-response path never invokes the correlation analyzer.
+	 * @param OWebsocketError $error Native dispatcher error.
+	 * @param string $message Original request document.
+	 * @param OWebsocketErrorCorrelation|null $correlation Policy captured at dispatch entry.
+	 * @param int $depth Original incoming decoder depth.
+	 * @return string JSON error response.
+	 */
+	private static function getErrorJson(OWebsocketError $error, string $message, ?OWebsocketErrorCorrelation $correlation, int $depth): string {
+		$data = ['status' => 'error', 'error' => $error->value];
+		if ($correlation !== null && $error !== OWebsocketError::InvalidJson) {
+			$request_id = $correlation->extract($message, $depth);
+			if ($request_id !== null) {
+				$data['meta'] = ['requestId' => $request_id];
+			}
+		}
+		return json_encode($data, JSON_UNESCAPED_UNICODE) ?: '{"status":"error","error":"server_error"}';
 	}
 
 	/**

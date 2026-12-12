@@ -23,6 +23,11 @@ Registrar las acciones antes de start. No mezclar un registro directo de accione
 
 La acción debe ser un componente instanciable sin argumentos que implemente `render(ORequest): string`; normalmente se usa `OComponent` de OFW y su renderer heredado. El plugin crea una instancia por petición. Las acciones protegidas validan la credencial e identidad antes de ejecutar el componente, pero el componente sigue siendo responsable de permisos de negocio, validación de parámetros y operaciones persistentes. Los componentes no pueden devolver streams ni respuestas HTTP. La respuesta se envía al socket que originó la petición, no a todas las conexiones de su usuario. Consultar [message-format.md](message-format.md) para el envelope y los seis errores estándar.
 
+
+## Correlación de errores nativos (S02)
+
+`setErrorCorrelation(?array $path, int $max_length = 64): void` habilita opcionalmente la extracción de un identificador de petición desde una ruta exacta de propiedades de objetos JSON (lista de 1 a 8 strings). Null desactiva. Política persistente entre arranques, capturada por despacho; no se retiene ningún ID entre llamadas. Los límites de longitud son 1..128 bytes y se admite únicamente un identificador ASCII acotado. Una política inválida lanza InvalidArgumentException sin sustituir la anterior. Seleccionar solo un campo dedicado no secreto. El error nativo añade `meta.requestId` únicamente si el JSON original permite recuperarlo sin ambigüedad y dentro de presupuesto; el camino satisfactorio y los errores sin ID no cambian. Véanse el formato exacto, límites y reglas de compatibilidad en [message-format.md](message-format.md#correlación-opcional-de-errores-del-dispatcher-s02). Los tipos del analizador siguen siendo internos en este bloque.
+
 ## Identidad y autenticación
 
 | Método de `OWebsocket` | Contrato |
