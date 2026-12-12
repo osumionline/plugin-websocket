@@ -2,6 +2,8 @@
 
 use Osumi\OsumiFramework\Plugins\OWebsocket;
 use Osumi\OsumiFramework\Plugins\OWebsocketDeliveryResult;
+use Osumi\OsumiFramework\Plugins\OWebsocketChannelContext;
+use Osumi\OsumiFramework\Plugins\OWebsocketChannelOperation;
 use Ratchet\ConnectionInterface;
 
 // Standalone synthetic benchmark; no network, SQL, event loop or real credentials.
@@ -45,15 +47,18 @@ final class BenchmarkDeliveryConnection implements ConnectionInterface {
  * @param bool $detailed Whether to request aggregate counters.
  * @param int $expected Number of eligible sockets.
  * @param int $iterations Number of identical batches.
+ * @param OWebsocketChannelContext|null $context Optional prebuilt contextual metadata.
  * @return array{us_per_batch:float,peak_delta_bytes:int} Timing and PHP allocation.
  */
-function measureDelivery(array $channels, bool $detailed, int $expected, int $iterations): array {
+function measureDelivery(array $channels, bool $detailed, int $expected, int $iterations, ?OWebsocketChannelContext $context = null): array {
     $before = memory_get_usage(false);
     memory_reset_peak_usage();
     $start = hrtime(true);
     for ($i = 0; $i < $iterations; $i++) {
         if ($detailed) {
-            $result = OWebsocket::sendToChannelsDetailed($channels, '{"event":"benchmark"}');
+            $result = $context === null
+                ? OWebsocket::sendToChannelsDetailed($channels, '{"event":"benchmark"}')
+                : OWebsocket::sendToChannelsDetailed($channels, '{"event":"benchmark"}', $context);
             if (!$result instanceof OWebsocketDeliveryResult || $result->accepted !== $expected
                 || $result->candidates !== $expected || $result->authorized !== $expected || $result->aborted
                 || $result->denied || $result->skipped || $result->authenticationFailures
@@ -91,8 +96,10 @@ OWebsocket::setLogger(static function (string $level) use (&$errors): void {
 });
 OWebsocket::setValidateMethod(static fn (string $token): array => ['id' => (int) $token, 'role' => 'reader']);
 $has_detailed = method_exists(OWebsocket::class, 'sendToChannelsDetailed');
+$has_contextual = $has_detailed && method_exists(OWebsocket::class, 'setContextualChannelAuthorizer');
 $report = ['php' => PHP_VERSION, 'php_binary' => PHP_BINARY, 'memory_limit' => ini_get('memory_limit'),
     'opcache_cli' => ini_get('opcache.enable_cli'), 'samples' => 5, 'has_detailed_api' => $has_detailed,
+    'has_contextual_api' => $has_contextual,
     'facade_sha256' => hash_file('sha256', $root . '/src/OWebsocket.php'),
     'fixture' => 'counting transport; all selected sockets authorized; no network or SQL', 'cases' => []];
 if (class_exists(\Composer\InstalledVersions::class)) {
@@ -115,19 +122,36 @@ foreach ([10 => 1000, 100 => 100, 500 => 40] as $size => $iterations) {
     OWebsocket::setCurrentConnectionId(null);
     foreach (['single' => ['bench:a'], 'overlap' => ['bench:a', 'bench:b', 'bench:a']] as $profile => $channels) {
         // In overlap, the first channel denies and the second allows: one send per socket.
-        OWebsocket::setChannelAuthorizer(static fn (string $channel): bool => $profile === 'single' || $channel === 'bench:b');
         $modes = $has_detailed ? ['legacy', 'detailed'] : ['legacy'];
+        $context = null;
+        if ($has_contextual) {
+            $modes[] = 'contextual';
+            $context = new OWebsocketChannelContext(['kind' => 'benchmark', 'profile' => $profile]);
+        }
+        // Install each policy outside timed samples. Context construction is not timed.
+        $install = static function (string $mode) use ($profile): void {
+            if ($mode === 'contextual') {
+                OWebsocket::setContextualChannelAuthorizer(static fn (string $channel, int|string $id, array $claims,
+                    OWebsocketChannelOperation $operation, ?OWebsocketChannelContext $metadata): bool =>
+                    $operation === OWebsocketChannelOperation::Send && $metadata?->get('kind') === 'benchmark'
+                    && ($metadata->get('profile') === 'single' || $channel === 'bench:b'));
+            } else {
+                OWebsocket::setChannelAuthorizer(static fn (string $channel): bool => $profile === 'single' || $channel === 'bench:b');
+            }
+        };
         $samples = array_fill_keys($modes, []);
         $warmup = 10;
         foreach ($sockets as $socket) {
             $socket->sends = 0;
         }
         foreach ($modes as $mode) {
-            measureDelivery($channels, $mode === 'detailed', $size, $warmup);
+            $install($mode);
+            measureDelivery($channels, $mode !== 'legacy', $size, $warmup, $mode === 'contextual' ? $context : null);
         }
         for ($sample = 0; $sample < 5; $sample++) {
             foreach ($sample % 2 === 0 ? $modes : array_reverse($modes) as $mode) {
-                $samples[$mode][] = measureDelivery($channels, $mode === 'detailed', $size, $iterations);
+                $install($mode);
+                $samples[$mode][] = measureDelivery($channels, $mode !== 'legacy', $size, $iterations, $mode === 'contextual' ? $context : null);
             }
         }
         foreach ($sockets as $socket) {
@@ -140,6 +164,10 @@ foreach ([10 => 1000, 100 => 100, 500 => 40] as $size => $iterations) {
         if ($has_detailed) {
             $case['detailed'] = summarizeDelivery($samples['detailed']);
         }
+        if ($has_contextual) {
+            $case['contextual'] = summarizeDelivery($samples['contextual']);
+        }
+        unset($context);
         $report['cases'][$size . '-' . $profile] = $case;
     }
     foreach ($sockets as $socket) {

@@ -90,8 +90,14 @@ final class OWebsocket {
 	/** @var OWebsocketChannelRegistry|null Process-local channel memberships. */
 	private static ?OWebsocketChannelRegistry $channel_registry = null;
 
-	/** @var null|Closure(string,int|string,array):mixed Application channel policy. */
+	/** @var null|Closure Application channel policy (legacy or contextual wrapper). */
 	private static ?Closure $channel_authorizer = null;
+
+	/** @var bool Whether the installed policy requires explicit distribution context. */
+	private static bool $contextual_channel_authorizer = false;
+
+	/** @var bool Reject nested channel distributions during a contextual batch. */
+	private static bool $contextual_distribution_active = false;
 
 	/** @var bool Guard against recursive channel authorization. */
 	private static bool $authorizing_channel = false;
@@ -932,6 +938,21 @@ final class OWebsocket {
 		// A new wrapper on every installation invalidates in-flight policy snapshots.
 		self::$channel_authorizer = $authorizer === null ? null :
 			static fn (string $channel, int|string $id, array $claims): mixed => $authorizer($channel, $id, $claims);
+		self::$contextual_channel_authorizer = false;
+	}
+
+	/**
+	 * Install a contextual policy in place of the legacy policy, or disable both.
+	 * Joins receive Join and null; sends require an explicit immutable context.
+	 * Only strict true authorizes. Reinstalling any policy invalidates snapshots.
+	 * @param callable(string,int|string,array<string,mixed>,OWebsocketChannelOperation,?OWebsocketChannelContext):bool|null $authorizer Contextual policy.
+	 * @return void
+	 */
+	public static function setContextualChannelAuthorizer(?callable $authorizer): void {
+		self::$channel_authorizer = $authorizer === null ? null :
+			static fn (string $channel, int|string $id, array $claims, OWebsocketChannelOperation $operation = OWebsocketChannelOperation::Join,
+				?OWebsocketChannelContext $context = null): mixed => $authorizer($channel, $id, $claims, $operation, $context);
+		self::$contextual_channel_authorizer = $authorizer !== null;
 	}
 
 	/**
@@ -968,9 +989,11 @@ final class OWebsocket {
 	 * @param string $channel Channel to authorize.
 	 * @param ConnectionInterface $socket Exact recipient.
 	 * @param int $revision Expected association revision.
+	 * @param Closure|null $invoker Optional batch-local adapter of the same captured policy.
 	 * @return OWebsocketOperationOutcome Result of this authorization stage.
 	 */
-	private static function authorizeChannel(Closure $policy, string $channel, ConnectionInterface $socket, int $revision): OWebsocketOperationOutcome {
+	private static function authorizeChannel(Closure $policy, string $channel, ConnectionInterface $socket, int $revision,
+		?Closure $invoker = null): OWebsocketOperationOutcome {
 		if (self::$stopping) {
 			return OWebsocketOperationOutcome::Stopping;
 		}
@@ -987,8 +1010,9 @@ final class OWebsocket {
 		$outcome = OWebsocketOperationOutcome::Denied;
 		self::$authorizing_channel = true;
 		try {
-			self::withoutConnectionContext(static function () use ($policy, $channel, $entry, &$outcome): void {
-				$result = $policy($channel, $entry['user_id'], $entry['data']);
+			$invoker ??= $policy;
+			self::withoutConnectionContext(static function () use ($invoker, $channel, $entry, &$outcome): void {
+				$result = $invoker($channel, $entry['user_id'], $entry['data']);
 				$outcome = match ($result) {
 					true => OWebsocketOperationOutcome::Success,
 					false => OWebsocketOperationOutcome::Denied,
@@ -1490,22 +1514,24 @@ final class OWebsocket {
 	 * Deliver to a protected channel and report aggregate outcomes of the attempt.
 	 * @param string $channel Case-sensitive channel name.
 	 * @param string $json JSON payload.
+	 * @param OWebsocketChannelContext|null $context Metadata required by a contextual policy.
 	 * @throws \InvalidArgumentException If the channel name is invalid.
 	 * @return OWebsocketDeliveryResult Aggregate result, not a receipt.
 	 */
-	public static function sendToChannelDetailed(string $channel, string $json): OWebsocketDeliveryResult {
-		return self::sendToChannelsDetailed([$channel], $json);
+	public static function sendToChannelDetailed(string $channel, string $json, ?OWebsocketChannelContext $context = null): OWebsocketDeliveryResult {
+		return self::sendToChannelsDetailed([$channel], $json, $context);
 	}
 
 	/**
 	 * Deliver once per exact socket across the selected union with detailed outcomes.
 	 * @param list<string> $channels Case-sensitive channel names.
 	 * @param string $json JSON payload.
+	 * @param OWebsocketChannelContext|null $context Metadata required by a contextual policy.
 	 * @throws \InvalidArgumentException If the channel list or any name is invalid.
 	 * @return OWebsocketDeliveryResult Aggregate result, not a receipt.
 	 */
-	public static function sendToChannelsDetailed(array $channels, string $json): OWebsocketDeliveryResult {
-		return self::distributeChannels($channels, $json, true);
+	public static function sendToChannelsDetailed(array $channels, string $json, ?OWebsocketChannelContext $context = null): OWebsocketDeliveryResult {
+		return self::distributeChannels($channels, $json, true, $context);
 	}
 
 	/**
@@ -1515,9 +1541,10 @@ final class OWebsocket {
 	 * @param list<string> $channels Selected channels.
 	 * @param string $json JSON payload.
 	 * @param bool $detailed Whether to collect the aggregate result.
+	 * @param OWebsocketChannelContext|null $context Explicit per-call authorization metadata.
 	 * @return int|OWebsocketDeliveryResult Accepted count or detailed result.
 	 */
-	private static function distributeChannels(array $channels, string $json, bool $detailed): int|OWebsocketDeliveryResult {
+	private static function distributeChannels(array $channels, string $json, bool $detailed, ?OWebsocketChannelContext $context = null): int|OWebsocketDeliveryResult {
 		if (!array_is_list($channels)) {
 			throw new \InvalidArgumentException('Invalid WebSocket channel list.');
 		}
@@ -1538,11 +1565,13 @@ final class OWebsocket {
 		}
 		$abort = match (true) {
 			self::$stopping => OWebsocketDeliveryAbortReason::Stopping,
-			self::$authorizing_channel || self::$validating_token => OWebsocketDeliveryAbortReason::Reentrant,
+			self::$authorizing_channel || self::$validating_token || self::$contextual_distribution_active => OWebsocketDeliveryAbortReason::Reentrant,
 			!self::isValidJson($json) => OWebsocketDeliveryAbortReason::InvalidJson,
 			$unique === [] => null,
 			$policy === null => OWebsocketDeliveryAbortReason::MissingAuthorizer,
 			$validator === null => OWebsocketDeliveryAbortReason::MissingValidator,
+			self::$contextual_channel_authorizer && $context === null => OWebsocketDeliveryAbortReason::ContextRequired,
+			!self::$contextual_channel_authorizer && $context !== null => OWebsocketDeliveryAbortReason::ContextUnsupported,
 			default => null,
 		};
 		if ($abort !== null || $unique === [] || $registry === null) {
@@ -1563,84 +1592,100 @@ final class OWebsocket {
 				$recipients[$key]['memberships'][$channel] = $registry->membershipStamp($channel, $socket);
 			}
 		}
-		$sent = 0;
-		$counts = $detailed ? array_fill_keys(['denied', 'skipped', 'authenticationFailures', 'authorizationFailures', 'transportFailures'], 0) : [];
-		$attempt_failures = 0;
-		foreach ($recipients as $recipient) {
-			if (self::$stopping || self::$channel_authorizer !== $policy || self::$validate_method !== $validator
-				|| self::$channel_registry !== $registry) {
-				break;
-			}
-			$socket = $recipient['socket'];
-			$revision = $recipient['revision'];
-			$memberships = array_filter($recipient['memberships'], static fn (object $stamp, string $channel): bool =>
-				$registry->membershipStamp($channel, $socket) === $stamp, ARRAY_FILTER_USE_BOTH);
-			if ($memberships === []) {
-				if ($detailed) {
-					$counts['skipped']++;
+		// Adapt the contextual invocation once per batch, not once per candidate.
+		// The original policy remains the identity checked throughout the snapshot.
+		$invoker = null;
+		if ($context !== null) {
+			$invoker = static fn (string $channel, int|string $id, array $claims): mixed =>
+				$policy($channel, $id, $claims, OWebsocketChannelOperation::Send, $context);
+			// Guard contextual batches through transport callbacks too. Only a bool
+			// is shared; the context itself remains on this call stack.
+			self::$contextual_distribution_active = true;
+		}
+		try {
+			$sent = 0;
+			$counts = $detailed ? array_fill_keys(['denied', 'skipped', 'authenticationFailures', 'authorizationFailures', 'transportFailures'], 0) : [];
+			$attempt_failures = 0;
+			foreach ($recipients as $recipient) {
+				if (self::$stopping || self::$channel_authorizer !== $policy || self::$validate_method !== $validator
+					|| self::$channel_registry !== $registry) {
+					break;
 				}
-				continue;
-			}
-			$validated = self::validateConnection($socket, $revision);
-			if ($validated !== OWebsocketOperationOutcome::Success || self::$validate_method !== $validator) {
+				$socket = $recipient['socket'];
+				$revision = $recipient['revision'];
+				$memberships = array_filter($recipient['memberships'], static fn (object $stamp, string $channel): bool =>
+					$registry->membershipStamp($channel, $socket) === $stamp, ARRAY_FILTER_USE_BOTH);
+				if ($memberships === []) {
+					if ($detailed) {
+						$counts['skipped']++;
+					}
+					continue;
+				}
+				$validated = self::validateConnection($socket, $revision);
+				if ($validated !== OWebsocketOperationOutcome::Success || self::$validate_method !== $validator) {
+					if ($detailed) {
+						if (self::isTechnicalCallbackFailure($validated)) {
+							$counts['authenticationFailures']++;
+						} elseif ($validated === OWebsocketOperationOutcome::Denied
+							&& self::channelBatchAbortReason($policy, $validator, $registry) === null
+							&& self::hasConnectionRevision($socket, $revision)
+							&& self::hasOriginalMembership($registry, $socket, $memberships)) {
+							$counts['denied']++;
+						} else {
+							$counts['skipped']++;
+						}
+					}
+					continue;
+				}
+				$failed = false;
+				$denied_memberships = [];
+				foreach ($memberships as $channel => $stamp) {
+					if (self::$channel_registry !== $registry || $registry->membershipStamp($channel, $socket) !== $stamp
+						|| self::$validate_method !== $validator) {
+						continue;
+					}
+					$outcome = self::authorizeChannel($policy, $channel, $socket, $revision, $invoker);
+					if ($outcome === OWebsocketOperationOutcome::Success && self::$validate_method === $validator
+						&& self::$channel_registry === $registry && $registry->membershipStamp($channel, $socket) === $stamp) {
+						$delivery = self::deliver($socket, $json);
+						if ($delivery === OWebsocketOperationOutcome::Success) {
+							$sent++;
+						} elseif ($detailed) {
+							$counts[$delivery === OWebsocketOperationOutcome::TransportFailed ? 'transportFailures' : 'skipped']++;
+						}
+						continue 2;
+					}
+					if ($detailed) {
+						if (self::isTechnicalCallbackFailure($outcome)) {
+							$failed = true;
+							$attempt_failures++;
+						} elseif ($outcome === OWebsocketOperationOutcome::Denied) {
+							$denied_memberships[$channel] = $stamp;
+						}
+					}
+				}
 				if ($detailed) {
-					if (self::isTechnicalCallbackFailure($validated)) {
-						$counts['authenticationFailures']++;
-					} elseif ($validated === OWebsocketOperationOutcome::Denied
-						&& self::channelBatchAbortReason($policy, $validator, $registry) === null
+					if ($failed) {
+						$counts['authorizationFailures']++;
+					} elseif ($denied_memberships !== [] && self::channelBatchAbortReason($policy, $validator, $registry) === null
 						&& self::hasConnectionRevision($socket, $revision)
-						&& self::hasOriginalMembership($registry, $socket, $memberships)) {
+						&& self::hasOriginalMembership($registry, $socket, $denied_memberships)) {
 						$counts['denied']++;
 					} else {
 						$counts['skipped']++;
 					}
 				}
-				continue;
 			}
-			$failed = false;
-			$denied_memberships = [];
-			foreach ($memberships as $channel => $stamp) {
-				if (self::$channel_registry !== $registry || $registry->membershipStamp($channel, $socket) !== $stamp
-					|| self::$validate_method !== $validator) {
-					continue;
-				}
-				$outcome = self::authorizeChannel($policy, $channel, $socket, $revision);
-				if ($outcome === OWebsocketOperationOutcome::Success && self::$validate_method === $validator
-					&& self::$channel_registry === $registry && $registry->membershipStamp($channel, $socket) === $stamp) {
-					$delivery = self::deliver($socket, $json);
-					if ($delivery === OWebsocketOperationOutcome::Success) {
-						$sent++;
-					} elseif ($detailed) {
-						$counts[$delivery === OWebsocketOperationOutcome::TransportFailed ? 'transportFailures' : 'skipped']++;
-					}
-					continue 2;
-				}
-				if ($detailed) {
-					if (self::isTechnicalCallbackFailure($outcome)) {
-						$failed = true;
-						$attempt_failures++;
-					} elseif ($outcome === OWebsocketOperationOutcome::Denied) {
-						$denied_memberships[$channel] = $stamp;
-					}
-				}
-			}
-			if ($detailed) {
-				if ($failed) {
-					$counts['authorizationFailures']++;
-				} elseif ($denied_memberships !== [] && self::channelBatchAbortReason($policy, $validator, $registry) === null
-					&& self::hasConnectionRevision($socket, $revision)
-					&& self::hasOriginalMembership($registry, $socket, $denied_memberships)) {
-					$counts['denied']++;
-				} else {
-					$counts['skipped']++;
-				}
+			// Check also after the final recipient: a completed send callback can
+			// invalidate the batch without undoing an already accepted transport call.
+			return $detailed ? new OWebsocketDeliveryResult(count($recipients), $sent, $counts['denied'],
+				$counts['skipped'], $counts['authenticationFailures'], $counts['authorizationFailures'],
+				$counts['transportFailures'], $attempt_failures, self::channelBatchAbortReason($policy, $validator, $registry)) : $sent;
+		} finally {
+			if ($context !== null) {
+				self::$contextual_distribution_active = false;
 			}
 		}
-		// Check also after the final recipient: a completed send callback can
-		// invalidate the batch without undoing an already accepted transport call.
-		return $detailed ? new OWebsocketDeliveryResult(count($recipients), $sent, $counts['denied'],
-			$counts['skipped'], $counts['authenticationFailures'], $counts['authorizationFailures'],
-			$counts['transportFailures'], $attempt_failures, self::channelBatchAbortReason($policy, $validator, $registry)) : $sent;
 	}
 
 	/**

@@ -69,6 +69,8 @@ abstract class WebsocketTestCase extends TestCase {
             'lifecycle_registry' => null,
             'channel_registry' => null,
             'channel_authorizer' => null,
+            'contextual_channel_authorizer' => false,
+            'contextual_distribution_active' => false,
             'authorizing_channel' => false,
             'server' => null,
             'stopping' => false,

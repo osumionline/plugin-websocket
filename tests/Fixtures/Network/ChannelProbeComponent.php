@@ -3,6 +3,7 @@
 namespace Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network;
 
 use Osumi\OsumiFramework\Plugins\OWebsocket;
+use Osumi\OsumiFramework\Plugins\OWebsocketChannelContext;
 use Osumi\OsumiFramework\Web\ORequest;
 
 /** Test-only protected action restricted to a fixed synthetic room. */
@@ -15,6 +16,24 @@ final class ChannelProbeComponent {
      */
     public function render(ORequest $request): string {
         $operation = $request->getParamString('operation', 'status');
+        if ($operation === 'push-contextual') {
+            if ((OWebsocket::getUserData()['id'] ?? null) !== 8) {
+                return '{"status":"error","error":"unauthorized"}';
+            }
+            OWebsocket::addTimer(0.01, static function (): void {
+                $channels = ['room:12', 'room:25', 'room:12'];
+                $legacy = OWebsocket::sendToChannels($channels, '{"event":"unexpected"}');
+                $missing = OWebsocket::sendToChannelsDetailed($channels, '{"event":"unexpected"}');
+                $first = OWebsocket::sendToChannelsDetailed($channels, '{"event":"first"}',
+                    new OWebsocketChannelContext(['recipient' => 7, 'reference' => 'private-fixture-context']));
+                $second = OWebsocket::sendToChannelsDetailed($channels, '{"event":"second"}',
+                    new OWebsocketChannelContext(['recipient' => 8, 'reference' => 'private-fixture-context']));
+                // Synthetic barrier only; applications keep diagnostic counts private.
+                OWebsocket::broadcast(json_encode(['event' => 'context-marker', 'legacy' => $legacy,
+                    'missing' => $missing, 'first' => $first, 'second' => $second], JSON_THROW_ON_ERROR));
+            });
+            return '{"status":"ok"}';
+        }
         if ($operation === 'push' || $operation === 'push-detailed') {
             if ((OWebsocket::getUserData()['id'] ?? null) !== 8) {
                 return '{"status":"error","error":"unauthorized"}';

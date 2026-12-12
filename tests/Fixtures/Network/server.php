@@ -61,6 +61,21 @@ try {
     // Actual public server; each run has a bounded, external fixture watchdog.
     $loop = \React\EventLoop\Loop::get();
     $mode = $argv[2] ?? 'single';
+    if ($mode === 'contextual-channel') {
+        OWebsocket::setContextualChannelAuthorizer(static function (
+            string $channel, int|string $id, array $claims,
+            \Osumi\OsumiFramework\Plugins\OWebsocketChannelOperation $operation,
+            ?\Osumi\OsumiFramework\Plugins\OWebsocketChannelContext $context
+        ): bool {
+            if (OWebsocket::getCurrentConnectionId() !== null || isset($claims['token'])) {
+                throw new RuntimeException('Unexpected policy context.');
+            }
+            if ($operation === \Osumi\OsumiFramework\Plugins\OWebsocketChannelOperation::Join) {
+                return $context === null && in_array($channel, ['room:12', 'room:25'], true);
+            }
+            return $channel === 'room:25' && $context?->get('recipient') === $id;
+        });
+    }
     if ($mode === 'error-correlation') {
         OWebsocket::setErrorCorrelation(['data', 'requestId'], 36);
         OWebsocketAction::register('invalid-response', \Osumi\OsumiFramework\Plugins\Tests\Fixtures\InvalidResponseComponent::class);

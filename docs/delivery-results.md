@@ -42,15 +42,17 @@ Los contadores terminales son excluyentes. Si el mismo socket pertenece a dos ca
 
 ## Preflight y abortos
 
-Se validan primero todos los nombres de canal y el tipo de lista: los argumentos inválidos siguen lanzando `InvalidArgumentException`. No se envía nada ni se invocan callbacks en ese caso. Para la API detallada, el orden del preflight es parada, reentrada desde validación/autorización, validez JSON, lista vacía, política ausente y validador ausente. Un lote rechazado antes de capturar el snapshot tiene todos los contadores a cero; esto **no** significa que el canal no tenga destinatarios. Una lista explícitamente vacía con JSON válido y sin parada/reentrada es un no-op exitoso, aun sin políticas instaladas. Para una selección no vacía, deben estar configurados el validador y autorizador; si están configurados y no hay miembros, el resultado es éxito vacío (sin aborto ni callbacks). JSON de salida conserva el contrato de `isValidJson()`; no se le aplica el análisis estricto de entrada.
+Se validan primero todos los nombres de canal y el tipo de lista: los argumentos inválidos siguen lanzando `InvalidArgumentException`. No se envía nada ni se invocan callbacks en ese caso. Para la API detallada, el orden del preflight es parada, reentrada desde validación/autorización o lote contextual activo, validez JSON, lista vacía, política ausente, validador ausente e incompatibilidad de contexto con la modalidad de política. Un lote rechazado antes de capturar el snapshot tiene todos los contadores a cero; esto **no** significa que el canal no tenga destinatarios. Una lista explícitamente vacía con JSON válido y sin parada/reentrada es un no-op exitoso, aun sin políticas instaladas. Para una selección no vacía, deben estar configurados el validador y autorizador; si están configurados y no hay miembros, el resultado es éxito vacío (sin aborto ni callbacks). JSON de salida conserva el contrato de `isValidJson()`; no se le aplica el análisis estricto de entrada.
 
 | `abortReason` (valor string) | Motivo |
 |---|---|
 | `stopping` | Parada antes de iniciar o durante el lote. |
-| `reentrant` | Se solicitó desde un callback de validación de credenciales o autorización de canal activo. |
+| `reentrant` | Se solicitó desde un callback de validación de credenciales o autorización de canal activo, o durante un lote contextual activo. |
 | `invalid_json` | Payload de salida no válido. |
 | `missing_authorizer` | Falta la política de canal. |
 | `missing_validator` | Falta el validador de credenciales. |
+| `context_required` | Política contextual sin contexto explícito en el envío. |
+| `context_unsupported` | Contexto explícito con política tradicional. |
 | `policy_changed` | Se sustituyó la política capturada. |
 | `validator_changed` | Se reinstaló el validador capturado. |
 | `registry_changed` | El registro de canales capturado dejó de ser el vigente. |
@@ -70,7 +72,7 @@ Durante el lote se comprueba la vigencia de las políticas y del registro; parad
 
 El resultado puede serializarse mediante `json_encode($result, JSON_THROW_ON_ERROR)` para diagnóstico interno. No contiene IDs de socket/usuario, nombres de canales, credenciales, claims, payload ni excepciones. El enum de aborto se serializa con su valor string. No es un mensaje de protocolo ni se envía automáticamente a los clientes. Aunque no contiene esos datos, los agregados también pueden ser información operativa sensible; la aplicación decide quién puede acceder a ellos.
 
-`accepted` equivale al retorno antiguo para una llamada con las mismas condiciones iniciales (no ejecutar dos veces para compararlo sobre un estado que puede cambiar). No significa ACK, recepción ni ejecución en el cliente. No hay atomicidad entre autorización y red, deduplicación entre llamadas, persistencia, cola de reintentos, ni garantía de entrega. Una aplicación puede considerar el éxito vacío un resultado legítimo y tratar una excepción técnica de otro modo; decide sus propios criterios de recuperación y nunca debe repetir automáticamente un lote parcial suponiendo que las entregas previas no se produjeron. El contexto explícito de autorización por envío se añadirá en S05.
+`accepted` equivale al retorno antiguo para una llamada con las mismas condiciones iniciales (no ejecutar dos veces para compararlo sobre un estado que puede cambiar). No significa ACK, recepción ni ejecución en el cliente. No hay atomicidad entre autorización y red, deduplicación entre llamadas, persistencia, cola de reintentos, ni garantía de entrega. Una aplicación puede considerar el éxito vacío un resultado legítimo y tratar una excepción técnica de otro modo; decide sus propios criterios de recuperación y nunca debe repetir automáticamente un lote parcial suponiendo que las entregas previas no se produjeron. El contexto explícito opcional de autorización por envío se describe en [contextual-authorization.md](contextual-authorization.md). Los métodos detallados aceptan un tercer parámetro `?OWebsocketChannelContext $context = null`.
 
 ## Microbenchmark S04.2
 
@@ -83,3 +85,5 @@ mkdir -p benchmarks/results/extensions/S04.2
 ```
 
 El script admite como argumento opcional la raíz de otra copia del plugin con su propio `vendor/autoload.php`. Si no existe la API detallada, mide solo legacy, permitiendo comparar con S04.1 o v2.0.0 sin modificar su código. No compartir un `vendor` cuyo autoloader apunte a otra revisión. Comparar con el mismo PHP, dependencias, configuración y carga de máquina. El hash de la fachada identifica el archivo medido; conservar también el commit de cada copia. Las comprobaciones del resultado dentro del benchmark también tienen coste. En S06 se repetirán los perfiles de red del runner existente para comprobar la regresión end-to-end.
+
+Desde S05, si la instalación ofrece autorización contextual, el mismo script incluye una tercera modalidad; el contexto se construye fuera del tiempo medido y la política se instala antes de cada muestra. Véase [autorización contextual](contextual-authorization.md#rendimiento).

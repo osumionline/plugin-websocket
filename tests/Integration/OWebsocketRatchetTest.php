@@ -264,6 +264,40 @@ final class OWebsocketRatchetTest extends TestCase {
     }
 
     /**
+     * Contextual timer sends have different audiences on the same overlapping channels.
+     * No contextless legacy send can bypass the policy; metadata never reaches a peer.
+     * @return void
+     */
+    public function testContextualChannelDistributionWithRealPeers(): void {
+        $this->server = new LocalServer('contextual-channel');
+        $first = $this->client();
+        $second = $this->client();
+        $anonymous = $this->client();
+        self::assertSame(['status' => 'ok'], $first->request('login', ['token' => 'fixture-a']));
+        self::assertSame(['status' => 'ok'], $second->request('login', ['token' => 'fixture-b']));
+        foreach ([$first, $second] as $client) {
+            self::assertTrue($client->request('channel-probe', ['operation' => 'authorized-join'])['changed']);
+            self::assertTrue($client->request('channel-probe', ['operation' => 'authorized-extra'])['changed']);
+        }
+        self::assertSame(['status' => 'ok'], $second->request('channel-probe', ['operation' => 'push-contextual']));
+        self::assertSame(['event' => 'first'], $first->receiveJson());
+        self::assertSame(['event' => 'second'], $second->receiveJson());
+        foreach ([$first, $second, $anonymous] as $client) {
+            $marker = $client->receiveJson();
+            self::assertSame('context-marker', $marker['event']);
+            self::assertSame(0, $marker['legacy']);
+            self::assertSame('context_required', $marker['missing']['abortReason']);
+            self::assertSame(0, $marker['missing']['candidates']);
+            foreach (['first', 'second'] as $name) {
+                $result = $marker[$name];
+                self::assertSame([2, 1, 1, 1, false, 0, 0], [$result['candidates'], $result['authorized'],
+                    $result['accepted'], $result['denied'], $result['aborted'], $result['authorizationFailures'], $result['unprocessed']]);
+            }
+            self::assertStringNotContainsString('private-fixture-context', json_encode($marker, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    /**
      * A source registered before start dispatches events without an incoming push action.
      * @return void
      */

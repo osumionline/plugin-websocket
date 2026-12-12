@@ -67,8 +67,8 @@ Los números devueltos cuentan conexiones retiradas lógicamente, no confirmacio
 | `broadcastAuthenticated(string $json): void` | Sockets que pasan individualmente una validación fresca. |
 | `sendToChannel(string $channel, string $json): int` | Miembros que pasan credenciales y permisos de canal. |
 | `sendToChannels(array $channels, string $json): int` | Unión de canales, una entrega por conexión autorizada. |
-| `sendToChannelDetailed(string $channel, string $json): OWebsocketDeliveryResult` | Mismo envío protegido con resultado agregado. |
-| `sendToChannelsDetailed(array $channels, string $json): OWebsocketDeliveryResult` | Unión protegida con contadores por socket y motivo de aborto. |
+| `sendToChannelDetailed(string $channel, string $json, ?OWebsocketChannelContext $context = null): OWebsocketDeliveryResult` | Mismo envío protegido con resultado agregado. |
+| `sendToChannelsDetailed(array $channels, string $json, ?OWebsocketChannelContext $context = null): OWebsocketDeliveryResult` | Unión protegida con contadores por socket y motivo de aborto. |
 | `isValidJson(string $json): bool` | Comprueba JSON válido con el decoder general de PHP; no valida el envelope de petición. |
 
 Las operaciones requieren JSON válido. Si el destino no existe, no pasa las comprobaciones o el servidor está parando, no se realiza su envío. Los retornos bool/int indican aceptación de llamada por el transporte, no recepción del navegador; los métodos void no devuelven un contador. El fallo de transporte retira el socket afectado y no debe bloquear a otros destinatarios. Los métodos directos y broadcast públicos no sustituyen autorización de la aplicación. La respuesta de una acción protegida se basa en la validación al inicio del despacho y comprueba que la asociación original siga vigente antes de enviarla; no vuelve a validar el token automáticamente al final del render. La aplicación debe mantener la consistencia de permisos y transacciones que requiera cada acción.
@@ -79,7 +79,8 @@ Los métodos detallados devuelven un resultado inmutable de una llamada, sin IDs
 
 | Método de `OWebsocket` | Contrato |
 |---|---|
-| `setChannelAuthorizer(?callable $authorizer): void` | Política común de alta autorizada y entrega. Null desactiva estas operaciones protegidas. |
+| `setChannelAuthorizer(?callable $authorizer): void` | Política tradicional de alta y entrega, sustituye la contextual. Null desactiva ambas. |
+| `setContextualChannelAuthorizer(?callable $authorizer): void` | Política alternativa con operación y contexto explícito; requiere contexto en los envíos. Null desactiva ambas. |
 | `joinChannel(string $channel, int\|string\|null $connection_id = null): bool` | Alta de confianza, incluso anónima. True si crea una pertenencia nueva. |
 | `joinAuthorizedChannel(string $channel, int\|string\|null $connection_id = null): bool` | Alta con credenciales y política; false si falta permiso, conexión, política o ya existe. |
 | `leaveChannel(string $channel, int\|string\|null $connection_id = null): bool` | True si retira una pertenencia. |
@@ -87,7 +88,9 @@ Los métodos detallados devuelven un resultado inmutable de una llamada, sin IDs
 | `getConnectionChannels(int\|string\|null $connection_id = null): array` | Lista de canales del socket seleccionado. |
 | `removeConnectionFromAllChannels(int\|string\|null $connection_id = null): int` | Número de pertenencias eliminadas. No cierra el socket. |
 
-El autorizador tiene firma `function (string $channel, int|string $id, array $claims): bool`. Recibe claims actuales sin los campos reservados id/token y sin contexto implícito. Solo true estricto autoriza; ausencia o excepción deniega. La autorización se comprueba de nuevo en el envío incluso si el alta fue de confianza. No se añaden acciones de cliente automáticamente. Los nombres deben cumplir `[A-Za-z][A-Za-z0-9._:-]{0,127}`; la lista múltiple debe ser una lista de strings. Los nombres/listas inválidos lanzan InvalidArgumentException. La pertenencia se elimina ante desconexión, primera asociación, cambio de usuario o token. El envío múltiple es unión, no intersección. Véase [channels.md](channels.md) para detalles de snapshots, permisos y limpieza. Los métodos de pertenencia usan contexto actual si el ID es null; desde un timer o hook seleccionar explícitamente una conexión válida, teniendo presente que los IDs pueden reutilizarse.
+El autorizador tradicional tiene firma `function (string $channel, int|string $id, array $claims): bool`. Recibe claims actuales sin los campos reservados id/token y sin contexto implícito. Solo true estricto autoriza; ausencia o excepción deniega. La autorización se comprueba de nuevo en el envío incluso si el alta fue de confianza. No se añaden acciones de cliente automáticamente. Los nombres deben cumplir `[A-Za-z][A-Za-z0-9._:-]{0,127}`; la lista múltiple debe ser una lista de strings. Los nombres/listas inválidos lanzan InvalidArgumentException. La pertenencia se elimina ante desconexión, primera asociación, cambio de usuario o token. El envío múltiple es unión, no intersección. Véase [channels.md](channels.md) para detalles de snapshots, permisos y limpieza. Los métodos de pertenencia usan contexto actual si el ID es null; desde un timer o hook seleccionar explícitamente una conexión válida, teniendo presente que los IDs pueden reutilizarse.
+
+La modalidad opcional contextual recibe además `OWebsocketChannelOperation $operation` y `?OWebsocketChannelContext $context`. Un alta recibe `Join` y null; un envío recibe `Send` y un contexto explícito. No se ignora contexto con política tradicional ni se permite envío sin contexto con política contextual. Véase [autorización contextual](contextual-authorization.md) para firmas, presupuestos, guardias y ejemplos.
 
 ## Temporizadores y eventos externos
 
