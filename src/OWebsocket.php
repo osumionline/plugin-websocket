@@ -951,8 +951,8 @@ final class OWebsocket {
 			return false;
 		}
 		$revision = self::$connections[$socket->resourceId]['revision'];
-		if (!self::validateConnection($socket, $revision) || self::$validate_method !== $validator
-			|| !self::authorizeChannel($policy, $channel, $socket, $revision)
+		if (self::validateConnection($socket, $revision) !== OWebsocketOperationOutcome::Success || self::$validate_method !== $validator
+			|| self::authorizeChannel($policy, $channel, $socket, $revision) !== OWebsocketOperationOutcome::Success
 			|| self::$validate_method !== $validator) {
 			return false;
 		}
@@ -967,31 +967,46 @@ final class OWebsocket {
 	 * @param string $channel Channel to authorize.
 	 * @param ConnectionInterface $socket Exact recipient.
 	 * @param int $revision Expected association revision.
-	 * @return bool Whether the policy explicitly permits the unchanged association.
+	 * @return OWebsocketOperationOutcome Result of this authorization stage.
 	 */
-	private static function authorizeChannel(Closure $policy, string $channel, ConnectionInterface $socket, int $revision): bool {
-		if (self::$authorizing_channel || self::$stopping || self::$channel_authorizer !== $policy
-			|| !self::hasConnectionRevision($socket, $revision)) {
-			return false;
+	private static function authorizeChannel(Closure $policy, string $channel, ConnectionInterface $socket, int $revision): OWebsocketOperationOutcome {
+		if (self::$stopping) {
+			return OWebsocketOperationOutcome::Stopping;
+		}
+		if (self::$authorizing_channel) {
+			return OWebsocketOperationOutcome::Reentrant;
+		}
+		if (self::$channel_authorizer !== $policy || !self::hasConnectionRevision($socket, $revision)) {
+			return OWebsocketOperationOutcome::Stale;
 		}
 		$entry = self::$connections[$socket->resourceId];
 		if ($entry['user_id'] === null) {
-			return false;
+			return OWebsocketOperationOutcome::Denied;
 		}
-		$allowed = false;
+		$outcome = OWebsocketOperationOutcome::Denied;
 		self::$authorizing_channel = true;
 		try {
-			self::withoutConnectionContext(static function () use ($policy, $channel, $entry, &$allowed): void {
-				$allowed = $policy($channel, $entry['user_id'], $entry['data']) === true;
+			self::withoutConnectionContext(static function () use ($policy, $channel, $entry, &$outcome): void {
+				$result = $policy($channel, $entry['user_id'], $entry['data']);
+				$outcome = match ($result) {
+					true => OWebsocketOperationOutcome::Success,
+					false => OWebsocketOperationOutcome::Denied,
+					default => OWebsocketOperationOutcome::InvalidCallbackResult,
+				};
 			});
 		} catch (Throwable) {
 			OWebsocketLogger::write('error', 'channel_authorizer_failed', 'Channel authorizer failed.');
-			return false;
+			return OWebsocketOperationOutcome::CallbackFailed;
 		} finally {
 			self::$authorizing_channel = false;
 		}
-		return $allowed && !self::$stopping && self::$channel_authorizer === $policy
-			&& self::hasConnectionRevision($socket, $revision);
+		if (self::$stopping) {
+			return OWebsocketOperationOutcome::Stopping;
+		}
+		if (self::$channel_authorizer !== $policy || !self::hasConnectionRevision($socket, $revision)) {
+			return OWebsocketOperationOutcome::Stale;
+		}
+		return $outcome;
 	}
 
 	/**
@@ -1295,28 +1310,42 @@ final class OWebsocket {
 	 * Never adopt another identity or change the implicit connection context.
 	 * @param ConnectionInterface $socket Exact registered socket.
 	 * @param int $revision Association revision captured before validation.
-	 * @return bool Whether that same association passes fresh validation.
+	 * @return OWebsocketOperationOutcome Result of fresh credential validation.
 	 */
-	private static function validateConnection(ConnectionInterface $socket, int $revision): bool {
-		if (self::$stopping || !self::hasConnectionRevision($socket, $revision)) {
-			return false;
+	private static function validateConnection(ConnectionInterface $socket, int $revision): OWebsocketOperationOutcome {
+		if (self::$stopping) {
+			return OWebsocketOperationOutcome::Stopping;
+		}
+		if (!self::hasConnectionRevision($socket, $revision)) {
+			return OWebsocketOperationOutcome::Stale;
 		}
 		$id = $socket->resourceId;
 		$entry = self::$connections[$id];
 		if ($entry['user_id'] === null || $entry['token'] === null) {
-			return false;
+			return OWebsocketOperationOutcome::Denied;
 		}
-		$validated = self::validateToken($entry['token']);
-		if ($validated === null || self::$stopping || !self::hasConnectionRevision($socket, $revision)
-			|| (string) $validated['id'] !== (string) $entry['user_id']) {
-			return false;
+		$validated = self::validateTokenResult($entry['token']);
+		if ($validated === OWebsocketOperationOutcome::CallbackFailed) {
+			return $validated;
+		}
+		if (self::$stopping) {
+			return OWebsocketOperationOutcome::Stopping;
+		}
+		if (!self::hasConnectionRevision($socket, $revision)) {
+			return OWebsocketOperationOutcome::Stale;
+		}
+		if ($validated instanceof OWebsocketOperationOutcome) {
+			return $validated;
+		}
+		if ((string) $validated['id'] !== (string) $entry['user_id']) {
+			return OWebsocketOperationOutcome::Denied;
 		}
 		unset($validated['id'], $validated['token']);
 		// The validator is authoritative: removed claims must not survive.
 		self::$connections[$id]['data'] = $validated;
 		self::$users[$entry['user_id']]['data'] = array_merge(self::$users[$entry['user_id']]['data'], $validated);
 		self::$server?->markValidated($socket);
-		return true;
+		return OWebsocketOperationOutcome::Success;
 	}
 
 	/**
@@ -1330,7 +1359,7 @@ final class OWebsocket {
 			return false;
 		}
 		$revision = self::$connections[$id]['revision'];
-		return self::validateConnection($socket, $revision) && self::hasCurrentRevision($socket, $revision);
+		return self::validateConnection($socket, $revision) === OWebsocketOperationOutcome::Success && self::hasCurrentRevision($socket, $revision);
 	}
 
 	/**
@@ -1338,21 +1367,24 @@ final class OWebsocket {
 	 * and closed without interrupting delivery to the other recipients.
 	 * @param ConnectionInterface $socket Exact target socket.
 	 * @param string $json Previously validated JSON.
-	 * @return bool Whether the transport send call completed without throwing.
+	 * @return OWebsocketOperationOutcome Result of the transport invocation, not receipt.
 	 */
-	private static function deliver(ConnectionInterface $socket, string $json): bool {
-		if (self::$stopping || !self::isRegisteredConnection($socket)) {
-			return false;
+	private static function deliver(ConnectionInterface $socket, string $json): OWebsocketOperationOutcome {
+		if (self::$stopping) {
+			return OWebsocketOperationOutcome::Stopping;
+		}
+		if (!self::isRegisteredConnection($socket)) {
+			return OWebsocketOperationOutcome::Stale;
 		}
 		try {
 			self::withoutConnectionContext(static function () use ($socket, $json): void {
 				$socket->send($json);
 			});
-			return true;
+			return OWebsocketOperationOutcome::Success;
 		} catch (Throwable $e) {
 			OWebsocketLogger::write('error', 'transport_send_failed', 'Transport send failed.');
 			self::closeConnectionObject($socket);
-			return false;
+			return OWebsocketOperationOutcome::TransportFailed;
 		}
 	}
 
@@ -1383,8 +1415,8 @@ final class OWebsocket {
 			return false;
 		}
 		$revision = self::$connections[$id]['revision'];
-		return self::validateConnection($socket, $revision) && self::hasCurrentRevision($socket, $revision)
-			&& self::deliver($socket, $json);
+		return self::validateConnection($socket, $revision) === OWebsocketOperationOutcome::Success && self::hasCurrentRevision($socket, $revision)
+			&& self::deliver($socket, $json) === OWebsocketOperationOutcome::Success;
 	}
 
 	/**
@@ -1493,7 +1525,7 @@ final class OWebsocket {
 			$revision = $recipient['revision'];
 			$memberships = array_filter($recipient['memberships'], static fn (object $stamp, string $channel): bool =>
 				$registry->membershipStamp($channel, $socket) === $stamp, ARRAY_FILTER_USE_BOTH);
-			if ($memberships === [] || !self::validateConnection($socket, $revision) || self::$validate_method !== $validator) {
+			if ($memberships === [] || self::validateConnection($socket, $revision) !== OWebsocketOperationOutcome::Success || self::$validate_method !== $validator) {
 				continue;
 			}
 			foreach ($memberships as $channel => $stamp) {
@@ -1501,10 +1533,10 @@ final class OWebsocket {
 					|| self::$validate_method !== $validator) {
 					continue;
 				}
-				if (self::authorizeChannel($policy, $channel, $socket, $revision)
+				if (self::authorizeChannel($policy, $channel, $socket, $revision) === OWebsocketOperationOutcome::Success
 					&& self::$validate_method === $validator && self::$channel_registry === $registry
 					&& $registry->membershipStamp($channel, $socket) === $stamp) {
-					if (self::deliver($socket, $json)) {
+					if (self::deliver($socket, $json) === OWebsocketOperationOutcome::Success) {
 						$sent++;
 					}
 					break;
@@ -1533,7 +1565,7 @@ final class OWebsocket {
 			}
 		}
 		foreach ($recipients as [$socket, $revision]) {
-			if (self::validateConnection($socket, $revision)) {
+			if (self::validateConnection($socket, $revision) === OWebsocketOperationOutcome::Success) {
 				self::deliver($socket, $json);
 			}
 		}
@@ -1559,9 +1591,27 @@ final class OWebsocket {
 	 * @return ?array<string, mixed> Validated identity and metadata, or null.
 	 */
 	public static function validateToken(string $token): ?array {
+		$result = self::validateTokenResult($token);
+		return is_array($result) ? $result : null;
+	}
+
+	/**
+	 * Preserve the reason for a rejected credential without exposing exceptions.
+	 * A null callback result is an ordinary denial; a malformed result is a failure.
+	 * Valid claims are returned directly, without a per-recipient result allocation.
+	 * @param string $token Candidate credential.
+	 * @return array<string,mixed>|OWebsocketOperationOutcome Validated claims or rejection outcome.
+	 */
+	private static function validateTokenResult(string $token): array|OWebsocketOperationOutcome {
 		$validator = self::$validate_method;
-		if ($validator === null || trim($token) === '' || self::$validating_token) {
-			return null;
+		if ($validator === null) {
+			return OWebsocketOperationOutcome::Unavailable;
+		}
+		if (trim($token) === '') {
+			return OWebsocketOperationOutcome::Denied;
+		}
+		if (self::$validating_token) {
+			return OWebsocketOperationOutcome::Reentrant;
 		}
 		$result = null;
 		self::$validating_token = true;
@@ -1571,16 +1621,22 @@ final class OWebsocket {
 			});
 		} catch (Throwable $e) {
 			OWebsocketLogger::write('error', 'validator_failed', 'Token validator failed.');
-			return null;
+			return OWebsocketOperationOutcome::CallbackFailed;
 		} finally {
 			self::$validating_token = false;
 		}
-		if (self::$validate_method !== $validator || !is_array($result)) {
-			return null;
+		if (self::$validate_method !== $validator) {
+			return OWebsocketOperationOutcome::Stale;
+		}
+		if ($result === null) {
+			return OWebsocketOperationOutcome::Denied;
+		}
+		if (!is_array($result)) {
+			return OWebsocketOperationOutcome::InvalidCallbackResult;
 		}
 		$id = $result['id'] ?? null;
 		if (!is_int($id) && (!is_string($id) || trim($id) === '')) {
-			return null;
+			return OWebsocketOperationOutcome::InvalidCallbackResult;
 		}
 		unset($result['token']);
 		return $result;
