@@ -1,0 +1,238 @@
+{
+    "php": "8.6.0",
+    "php_binary": "/opt/plesk/php/8.6/bin/php",
+    "os": "Linux",
+    "php_int_size": 8,
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "depth": 64,
+    "max_bytes": 65536,
+    "max_nodes": 32768,
+    "samples": 5,
+    "cases": {
+        "request": {
+            "bytes": 66,
+            "iterations_per_sample": 2000,
+            "native_valid": true,
+            "analysis_outcome": "value",
+            "native_validation": {
+                "samples_us_per_call": [
+                    0.458763,
+                    0.418743,
+                    0.4631465,
+                    0.4610875,
+                    0.4893805
+                ],
+                "median_us_per_call": 0.4610875,
+                "max_peak_delta_bytes": 40
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    3.0283290000000003,
+                    4.5768355000000005,
+                    2.8257705,
+                    2.8460785,
+                    2.8334145
+                ],
+                "median_us_per_call": 2.8460785,
+                "max_peak_delta_bytes": 1480
+            }
+        },
+        "nested": {
+            "bytes": 155,
+            "iterations_per_sample": 1000,
+            "native_valid": true,
+            "analysis_outcome": "value",
+            "native_validation": {
+                "samples_us_per_call": [
+                    0.653122,
+                    0.663971,
+                    0.665575,
+                    0.666176,
+                    0.669512
+                ],
+                "median_us_per_call": 0.665575,
+                "max_peak_delta_bytes": 48
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    6.574427,
+                    6.405,
+                    6.868728,
+                    6.336782,
+                    6.432852
+                ],
+                "median_us_per_call": 6.432852,
+                "max_peak_delta_bytes": 2888
+            }
+        },
+        "depth_boundary": {
+            "bytes": 127,
+            "iterations_per_sample": 200,
+            "native_valid": true,
+            "analysis_outcome": "value",
+            "native_validation": {
+                "samples_us_per_call": [
+                    2.32149,
+                    2.435855,
+                    2.3378699999999997,
+                    2.355855,
+                    2.378895
+                ],
+                "median_us_per_call": 2.355855,
+                "max_peak_delta_bytes": 0
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    19.728855,
+                    19.853634999999997,
+                    19.705255,
+                    20.159110000000002,
+                    19.88464
+                ],
+                "median_us_per_call": 19.853634999999997,
+                "max_peak_delta_bytes": 18840
+            }
+        },
+        "wide_boundary": {
+            "bytes": 65535,
+            "iterations_per_sample": 20,
+            "native_valid": true,
+            "analysis_outcome": "value",
+            "native_validation": {
+                "samples_us_per_call": [
+                    888.8605500000001,
+                    895.28355,
+                    830.2935,
+                    845.91165,
+                    840.9414
+                ],
+                "median_us_per_call": 845.91165,
+                "max_peak_delta_bytes": 0
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    11549.7271,
+                    10421.28695,
+                    11346.36075,
+                    10449.6565,
+                    8459.62585
+                ],
+                "median_us_per_call": 10449.6565,
+                "max_peak_delta_bytes": 3149992
+            }
+        },
+        "escaped_boundary": {
+            "bytes": 65534,
+            "iterations_per_sample": 20,
+            "native_valid": true,
+            "analysis_outcome": "value",
+            "native_validation": {
+                "samples_us_per_call": [
+                    64.32585,
+                    65.89275,
+                    63.9461,
+                    63.5709,
+                    64.3699
+                ],
+                "median_us_per_call": 64.32585,
+                "max_peak_delta_bytes": 12288
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    658.3934499999999,
+                    655.2125,
+                    669.2002,
+                    655.16545,
+                    668.86005
+                ],
+                "median_us_per_call": 658.3934499999999,
+                "max_peak_delta_bytes": 12480
+            }
+        },
+        "duplicate_late": {
+            "bytes": 32037,
+            "iterations_per_sample": 20,
+            "native_valid": true,
+            "analysis_outcome": "duplicate_property",
+            "native_validation": {
+                "samples_us_per_call": [
+                    404.8182,
+                    406.4678,
+                    405.75195,
+                    408.2491,
+                    411.28075
+                ],
+                "median_us_per_call": 406.4678,
+                "max_peak_delta_bytes": 32
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    4640.392900000001,
+                    4501.733,
+                    4652.1223,
+                    5013.82885,
+                    5317.2464
+                ],
+                "median_us_per_call": 4652.1223,
+                "max_peak_delta_bytes": 1547168
+            }
+        },
+        "malformed_late": {
+            "bytes": 65536,
+            "iterations_per_sample": 20,
+            "native_valid": false,
+            "analysis_outcome": "invalid_json",
+            "native_validation": {
+                "samples_us_per_call": [
+                    1060.6363000000001,
+                    1140.9716,
+                    1175.49265,
+                    1161.07415,
+                    1134.3757
+                ],
+                "median_us_per_call": 1140.9716,
+                "max_peak_delta_bytes": 0
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    1141.4775,
+                    959.87285,
+                    886.93895,
+                    844.7059499999999,
+                    855.9915500000001
+                ],
+                "median_us_per_call": 886.93895,
+                "max_peak_delta_bytes": 0
+            }
+        },
+        "oversize": {
+            "bytes": 65537,
+            "iterations_per_sample": 20,
+            "native_valid": true,
+            "analysis_outcome": "limit_exceeded",
+            "native_validation": {
+                "samples_us_per_call": [
+                    62.1192,
+                    62.2815,
+                    62.256449999999994,
+                    62.6622,
+                    62.74335
+                ],
+                "median_us_per_call": 62.2815,
+                "max_peak_delta_bytes": 12288
+            },
+            "typed_analysis": {
+                "samples_us_per_call": [
+                    0.09065000000000001,
+                    0.07765000000000001,
+                    0.07815000000000001,
+                    0.07465000000000001,
+                    0.07415000000000001
+                ],
+                "median_us_per_call": 0.07765000000000001,
+                "max_peak_delta_bytes": 0
+            }
+        }
+    }
+}
