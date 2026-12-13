@@ -1,6 +1,6 @@
 # Guía de inicio
 
-Esta guía describe el arranque compatible con 2.0.0, con PHP CLI >= 8.5 y OFW ^9.12.1. Para instalar desde Packagist, consultar el [README](../README.md). El plugin no arranca un servicio por sí solo: la aplicación debe ejecutar una tarea CLI de OFW en un proceso dedicado, con el core y su configuración inicializados.
+Esta guía describe el arranque de 2.1.0, compatible con el de 2.0.0, con PHP CLI >= 8.5 y OFW ^9.12.1. Para instalar desde Packagist, consultar el [README](../README.md). El plugin no arranca un servicio por sí solo: la aplicación debe ejecutar una tarea CLI de OFW en un proceso dedicado, con el core y su configuración inicializados.
 
 ## 1. Configuración de la aplicación
 
@@ -181,4 +181,4 @@ Para añadir suscripciones, instalar `setChannelAuthorizer()` y registrar una ac
 
 Para un escenario con sockets reales sin infraestructura adicional, ejecutar `vendor/bin/phpunit --filter testExternalProducerRevocationAndReconnectLifecycle` desde el repositorio del plugin. Véase [integration-example.md](integration-example.md).
 
-En la revisión posterior a 2.0.0, las extensiones son optativas: [correlación y validación estricta](message-format.md), [resultados detallados](delivery-results.md) y [autorización contextual](contextual-authorization.md). Consulta el [ejemplo combinado](extensions-example.md) y la [guía de actualización](migration-from-2.0.0.md).
+Desde 2.1.0, las extensiones son optativas: [correlación y validación estricta](message-format.md), [resultados detallados](delivery-results.md) y [autorización contextual](contextual-authorization.md). Consulta el [ejemplo combinado](extensions-example.md) y la [guía de actualización](migration-from-2.0.0.md).

@@ -1,6 +1,6 @@
 # Referencia de la API
 
-Referencia de la API de `main`, incluidas las extensiones posteriores a 2.0.0. Todas las clases de la API del plugin usan el namespace `Osumi\OsumiFramework\Plugins`. Los métodos de `OWebsocket` y `OWebsocketAction` son estáticos. Las conexiones, usuarios, suscripciones, timers y listeners son locales al proceso PHP CLI. No se comparten con otros procesos, ni siquiera con otro servidor WebSocket del mismo proyecto.
+Referencia de la API de 2.1.0, incluidas las extensiones incorporadas desde 2.0.0. Todas las clases de la API del plugin usan el namespace `Osumi\OsumiFramework\Plugins`. Los métodos de `OWebsocket` y `OWebsocketAction` son estáticos. Las conexiones, usuarios, suscripciones, timers y listeners son locales al proceso PHP CLI. No se comparten con otros procesos, ni siquiera con otro servidor WebSocket del mismo proyecto.
 
 ## Arranque y acciones
 

@@ -1,6 +1,6 @@
 # Plugin WebSocket — Evolución de contratos y distribución
 
-**Inicio:** 12/12/2026. **Base:** v2.0.0, `main` en `da4ee6375197f8a3a8f92ca45707166d6f826017`. Versión candidata orientativa 2.1.0, no comprometida; decidir en S08. El campo `version` permanece en 2.0.0 durante el desarrollo. El historial de la versión anterior permanece cerrado en [development-plan.md](development-plan.md).
+**Inicio:** 12/12/2026. **Base:** v2.0.0, `main` en `da4ee6375197f8a3a8f92ca45707166d6f826017`. Al inicio se planteó 2.1.0 como versión orientativa y se mantuvo el campo `version` en 2.0.0 durante S00–S07. La decisión definitiva se recoge en S08.1. El historial de la versión anterior permanece cerrado en [development-plan.md](development-plan.md).
 
 ## S00 — Auditoría y plan aprobado
 
@@ -223,3 +223,11 @@ El mantenedor confirma pruebas y subida. HEAD `4ad50dfb4d3aa4d2aa649f3e5bc08044a
 ## S07 — Documentación de las extensiones
 
 Actualizar README e índice, guías de formato, API, configuración, canales, resultados, compatibilidad y eventos externos. Conservar las guías históricas de 1.0.1→2.0.0 y publicación 2.0.0 identificadas como tales. Añadir guía de migración desde 2.0.0 y ejemplo integrado genérico, sin reglas ni modelos de Void Universe. Changelog Unreleased, sin fijar versión ni fecha de publicación. Consolidar mediciones y limitaciones; no declarar que el objetivo 5% está acreditado en todas las métricas. S08 decidirá versión y aceptación de rendimiento, validará candidato y solo entonces realizará publicación. No cambiar código de producción, Composer, CI, baseline ni tags.
+
+## S08.1 — Preparación de la candidata 2.1.0
+
+El mantenedor aprueba 2.1.0 y acepta las limitaciones de rendimiento documentadas. WS-S01–WS-S04 completos; WS-S05 (generación AsyncAPI) sigue aplazado. Las extensiones son optativas y mantienen las firmas y retornos históricos y los requisitos Composer. Se documenta el endurecimiento deliberado: reinstalar `setValidateMethod()` invalida los snapshots de operaciones protegidas en curso, incluso con el mismo callable. Se mantiene la decisión de no añadir GC periódico ni ampliar el soporte Composer a OFW 10 sin validar su versión estable.
+
+La comparación S06.2-R no acredita el objetivo orientativo del 5 % en todas las métricas. Se acepta para esta publicación la señal residual de CPU y latencia de errores, sin atribuir causalidad no demostrada ni retirar protecciones. No se repiten los benchmarks por cambios exclusivamente de documentación, versión y herramientas de publicación. Los resultados y sus límites quedan en [extension-benchmarks.md](extension-benchmarks.md).
+
+Base S07 `e80dfbaf39e3acfb850e2782c0d901ee97b032ae`. Fijar 2.1.0 en Composer, changelog y guías; conservar los registros históricos. Adaptar `scripts/check-release.sh` para seleccionar explícitamente PHP CLI y Composer PHAR, validar el candidato y comprobar la versión exacta instalada desde Packagist después del tag. Véase [procedimiento](release-checklist-2.1.0.md). Sin cambios en producción, tests, dependencias, baseline, CI ni resultados crudos. S08.2 validará la candidata; S08.3 creará tag/release y comprobará Packagist; S08.4 registrará fecha efectiva, referencia, evidencias y contratos para Void Universe. No considerar publicada la versión hasta verificar la instalación real.

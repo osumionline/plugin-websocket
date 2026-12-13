@@ -2,7 +2,7 @@
 
 Cambios del paquete `osumionline/plugin-websocket`. Las versiones publicadas se identifican mediante tags de Git. La disponibilidad de cada versión estable se verifica mediante su tag y Packagist.
 
-## [Unreleased]
+## [2.1.0]
 
 ### Added
 
@@ -21,7 +21,7 @@ Cambios del paquete `osumionline/plugin-websocket`. Las versiones publicadas se 
 ### Validation and limitations
 
 - 322 tests / 2015 aserciones en PHP 8.5/8.6 con OFW 9.12.1; también contra la revisión de desarrollo de OFW 10 fijada en la [guía de compatibilidad](docs/compatibility.md). No se amplían los requisitos Composer.
-- La [comparación de rendimiento](docs/extension-benchmarks.md) no acredita el objetivo orientativo del 5 % en todas las métricas; las cifras de carga sintética no son una SLA.
+- La [comparación de rendimiento](docs/extension-benchmarks.md) no acredita el objetivo orientativo del 5 % en todas las métricas. Se acepta esta limitación para 2.1.0 sin retirar comprobaciones ni introducir optimizaciones especulativas; las cifras de carga sintética no son una SLA.
 - Sin persistencia, ACK de cliente, reintentos, generador AsyncAPI ni validación automática de DTO. Consultar [migración](docs/migration-from-2.0.0.md).
 
 ## [2.0.0]
@@ -76,5 +76,6 @@ Versión mayor aprobada por el mantenedor. La versión prevista originalmente er
 
 Versión estable anterior, base de la evolución aquí descrita. La referencia exacta es el [tag v1.0.1](https://github.com/osumionline/plugin-websocket/tree/v1.0.1) (`48864613c0f3cd12f7a1da45e50f75825b199b1a`). Servidor Ratchet, registro de acciones, validación de tokens, asociación de conexiones y envío directo/broadcast. Esta entrada resume la base, no reconstruye un historial detallado de versiones anteriores.
 
+[2.1.0]: https://github.com/osumionline/plugin-websocket/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/osumionline/plugin-websocket/compare/v1.0.1...v2.0.0
 [1.0.1]: https://github.com/osumionline/plugin-websocket/releases/tag/v1.0.1

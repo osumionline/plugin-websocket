@@ -2,7 +2,7 @@
 
 Servidor WebSocket para [Osumi Framework](https://github.com/osumionline/framework), basado en Ratchet y ReactPHP. Ejecuta las acciones WebSocket mediante componentes del framework en un proceso PHP CLI independiente.
 
-> Documentación de `main`: incluye las extensiones posteriores a 2.0.0, todavía pendientes de publicación. Para la versión publicada consulta [v2.0.0](https://github.com/osumionline/plugin-websocket/tree/v2.0.0). Si actualizas desde 1.0.1, aplica primero la [guía histórica de migración](docs/migration.md); para actualizar desde 2.0.0, consulta [la nueva guía](docs/migration-from-2.0.0.md).
+> Esta documentación corresponde a la versión 2.1.0. Si actualizas desde 1.0.1, aplica primero la [guía histórica de migración](docs/migration.md); para actualizar desde 2.0.0, consulta la [guía de actualización a 2.1.0](docs/migration-from-2.0.0.md).
 
 ## Características
 
@@ -25,13 +25,13 @@ La rama de desarrollo de OFW 10 ha superado la suite en PHP 8.6 en un commit con
 
 ## Instalación
 
-En una aplicación OFW compatible, instalar la versión publicada de la serie 2.x desde Packagist:
+En una aplicación OFW compatible, instalar la serie 2.x desde Packagist a partir de 2.1.0:
 
 ```bash
-composer require osumionline/plugin-websocket:^2.0
+composer require osumionline/plugin-websocket:^2.1
 ```
 
-Las extensiones descritas en `main` requieren la revisión que las incorpora; instalar 2.0.0 no las habilita ni proporciona sus APIs. Consulta [migración desde 2.0.0](docs/migration-from-2.0.0.md) antes de habilitarlas. Para desarrollar el plugin, utilizar una copia del repositorio con `composer install`.
+Las extensiones se incorporan en 2.1.0 y son optativas; instalar 2.0.0 no proporciona sus APIs. Consulta [migración desde 2.0.0](docs/migration-from-2.0.0.md) antes de habilitarlas. Para desarrollar el plugin, utilizar una copia del repositorio con `composer install`.
 
 ## Inicio rápido
 
@@ -99,7 +99,8 @@ ws.addEventListener('message', event => console.log(JSON.parse(event.data)));
 | [Benchmarks](docs/benchmarks.md) | Metodología y resultados históricos de 2.0.0 |
 | [Benchmarks de extensiones](docs/extension-benchmarks.md) | Comparación con 2.0.0, estabilidad y limitaciones |
 | [Changelog](CHANGELOG.md) | Cambios y limitaciones conocidas |
-| [Preparación de publicación](docs/release-checklist.md) | Procedimiento histórico de 2.0.0 |
+| [Preparación de publicación 2.1.0](docs/release-checklist-2.1.0.md) | Validación de candidata y paquete publicado |
+| [Publicación histórica 2.0.0](docs/release-checklist.md) | Procedimiento de la versión mayor |
 | [Plan de extensiones](docs/development-plan-extensions.md) | Decisiones, validaciones y siguiente publicación |
 | [Plan de desarrollo](docs/development-plan.md) | Historial de decisiones y validaciones |
 

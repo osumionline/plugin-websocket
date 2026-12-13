@@ -1,12 +1,12 @@
-# Actualización desde 2.0.0
+# Actualización de 2.0.0 a 2.1.0
 
-Esta guía describe las extensiones WS-S01–WS-S04 de la revisión posterior al [tag v2.0.0](https://github.com/osumionline/plugin-websocket/tree/v2.0.0), commit `89116250ed56def1b28b20a6ae66f0a523865573`. En la rama de desarrollo no se ha fijado aún la versión de publicación. Para instalaciones 1.0.1, consultar primero [la migración a 2.0.0](migration.md); esta guía no sustituye los cambios de seguridad de la versión mayor.
+Esta guía describe la actualización a 2.1.0 y las extensiones WS-S01–WS-S04 respecto al [tag v2.0.0](https://github.com/osumionline/plugin-websocket/tree/v2.0.0), commit `89116250ed56def1b28b20a6ae66f0a523865573`. Para instalaciones 1.0.1, consultar primero [la migración a 2.0.0](migration.md); esta guía no sustituye los cambios de seguridad de la versión mayor.
 
 ## 1. Actualizar sin habilitar las extensiones
 
 Conservar PHP CLI >= 8.5, OFW `^9.12.1`, Composer 2 y los ajustes de transporte de la instalación existente. Las restricciones del paquete no cambian. OFW 10 solo dispone de una comprobación experimental contra una revisión concreta, no de soporte declarado para un tag estable; véase [compatibilidad](compatibility.md).
 
-Guardar la revisión de la aplicación, su `composer.json`, `composer.lock`, configuración y procedimiento de despliegue. Probar primero la versión que incorpora las extensiones en staging; revisar el diff del lock y ejecutar las comprobaciones de plataforma y auditoría con el PHP CLI real del servicio. No usar `--ignore-platform-reqs`, editar vendor ni actualizar una instalación en uso sin preparar rollback.
+Guardar la revisión de la aplicación, su `composer.json`, `composer.lock`, configuración y procedimiento de despliegue. Probar primero la versión 2.1.0 en staging; revisar el diff del lock y ejecutar las comprobaciones de plataforma y auditoría con el PHP CLI real del servicio. No usar `--ignore-platform-reqs`, editar vendor ni actualizar una instalación en uso sin preparar rollback.
 
 | Contrato | Después de actualizar sin activar extensiones |
 |---|---|

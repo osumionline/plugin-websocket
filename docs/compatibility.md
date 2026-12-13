@@ -1,6 +1,6 @@
 # Compatibilidad
 
-La base publicada 2.0.0 y las extensiones de `main` mantienen los mismos requisitos. El resultado actual de S06.3 figura al final de esta guía; los apartados de 6.4 son históricos.
+Las versiones 2.0.0 y 2.1.0 mantienen los mismos requisitos. El resultado actual de S06.3 figura al final de esta guía; los apartados de 6.4 son históricos.
 
 ## Base publicada del framework
 

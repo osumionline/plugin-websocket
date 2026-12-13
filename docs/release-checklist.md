@@ -1,6 +1,6 @@
 # Preparación de la publicación
 
-Este documento conserva el procedimiento histórico de publicación de 2.0.0. Para la siguiente publicación, consultar el [plan de extensiones](development-plan-extensions.md) (S08); no reutilizar el tag ni ejecutar el modo publicado del script histórico con una versión distinta sin adaptarlo.
+Este documento conserva el procedimiento histórico de publicación de 2.0.0. Para 2.1.0, consultar el [nuevo procedimiento](release-checklist-2.1.0.md) y el [plan de extensiones](development-plan-extensions.md) (S08). Los comandos históricos corresponden al script del tag v2.0.0, no al de la rama actual.
 
 ## Decisión de versión
 
