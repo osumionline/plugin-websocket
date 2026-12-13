@@ -4,6 +4,8 @@ use Composer\InstalledVersions;
 use Osumi\OsumiFramework\Core\OConfig;
 use Osumi\OsumiFramework\Plugins\OWebsocket;
 use Osumi\OsumiFramework\Plugins\OWebsocketAction;
+use Osumi\OsumiFramework\Plugins\OWebsocketChannelContext;
+use Osumi\OsumiFramework\Plugins\OWebsocketChannelOperation;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Network\LoginComponent;
 use Osumi\OsumiFramework\Plugins\Tests\Fixtures\Ofw\CounterComponent;
 use Osumi\OsumiFramework\Web\ORequest;
@@ -13,6 +15,8 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 
 /** Synthetic benchmark action; never register it in an application. */
 final class BenchmarkChannelComponent {
+    public static string $profile = 'legacy';
+
     /**
      * Join the synthetic room, inspect aggregate state or send a numbered notification.
      * @param ORequest $request Request from an authenticated benchmark peer.
@@ -40,7 +44,22 @@ final class BenchmarkChannelComponent {
             return json_encode($snapshot, JSON_THROW_ON_ERROR);
         }
         $sequence = $request->getParamInt('sequence', 0);
-        $count = OWebsocket::sendToChannel('bench:room', json_encode(['event' => 'benchmark', 'sequence' => $sequence], JSON_THROW_ON_ERROR));
+        $json = json_encode(['event' => 'benchmark', 'sequence' => $sequence], JSON_THROW_ON_ERROR);
+        if (in_array(self::$profile, ['detailed', 'combined'], true)) {
+            $context = self::$profile === 'combined'
+                ? new OWebsocketChannelContext(['kind' => 'benchmark', 'sequence' => $sequence]) : null;
+            $result = OWebsocket::sendToChannelDetailed('bench:room', $json, $context);
+            if ($result->aborted || $result->candidates !== $result->accepted
+                || $result->authorized !== $result->accepted || $result->authorizationAttemptFailures !== 0
+                || $result->denied !== 0 || $result->skipped !== 0 || $result->unprocessed !== 0
+                || $result->authenticationFailures !== 0 || $result->authorizationFailures !== 0
+                || $result->transportFailures !== 0) {
+                throw new RuntimeException('Unexpected detailed delivery outcome.');
+            }
+            $count = $result->accepted;
+        } else {
+            $count = OWebsocket::sendToChannel('bench:room', $json);
+        }
         return json_encode(['status' => 'ok', 'delivered' => $count], JSON_THROW_ON_ERROR);
     }
 }
@@ -52,6 +71,11 @@ try {
     $root = rtrim($argv[1], '/') . '/';
     $capacity = (int) $argv[2];
     $probe_ms = (int) $argv[3];
+    $profile = $argv[4] ?? 'legacy';
+    if (!in_array($profile, ['legacy', 'correlation', 'strict', 'detailed', 'combined'], true)) {
+        throw new InvalidArgumentException('Invalid extension profile.');
+    }
+    BenchmarkChannelComponent::$profile = $profile;
     if ($capacity < 1 || $capacity > 500 || $probe_ms < 0 || $probe_ms > 1000) {
         throw new InvalidArgumentException('Invalid benchmark settings.');
     }
@@ -89,6 +113,21 @@ try {
         return ['id' => (int) $matches[1]];
     });
     OWebsocket::setChannelAuthorizer(static fn (string $channel, int|string $id, array $claims): bool => $channel === 'bench:room');
+    if (in_array($profile, ['correlation', 'combined'], true)) {
+        OWebsocket::setErrorCorrelation(['data', 'requestId']);
+    }
+    if (in_array($profile, ['strict', 'combined'], true)) {
+        OWebsocket::setStrictJson(true);
+    }
+    if ($profile === 'combined') {
+        OWebsocket::setContextualChannelAuthorizer(static function (
+            string $channel, int|string $id, array $claims, OWebsocketChannelOperation $operation,
+            ?OWebsocketChannelContext $context
+        ): bool {
+            return $channel === 'bench:room' && ($operation === OWebsocketChannelOperation::Join
+                || ($context?->get('kind') === 'benchmark' && is_int($context->get('sequence'))));
+        });
+    }
     $loop = Loop::get();
     $lags = [];
     if ($probe_ms > 0) {
@@ -118,6 +157,9 @@ try {
         'php' => PHP_VERSION, 'php_binary' => PHP_BINARY, 'loop' => get_class($loop),
         'memory_limit' => ini_get('memory_limit'), 'opcache_cli' => ini_get('opcache.enable_cli'),
         'packages' => $versions, 'settings' => $settings, 'probe_ms' => $probe_ms,
+        'extension_profile' => $profile,
+        'facade_sha256' => hash_file('sha256', dirname(__DIR__) . '/src/OWebsocket.php'),
+        'server_sha256' => hash_file('sha256', __FILE__),
         'loop_lag_ms' => $lags, 'plugin_errors' => $errors, 'diagnostics_after_stop' => OWebsocket::getDiagnostics(),
         'php_peak_allocated_bytes' => memory_get_peak_usage(true),
     ];

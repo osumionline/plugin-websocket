@@ -19,7 +19,12 @@ composer_file=$(realpath -- "$composer_file")
 [[ ! -e "$output" && ! -L "$output" ]] || { echo 'Output already exists; choose a fresh directory.' >&2; exit 2; }
 "$php_bin" -r 'if (PHP_VERSION_ID < 80500 || PHP_SAPI !== "cli" || PHP_OS_FAMILY !== "Linux" || PHP_INT_SIZE !== 8) { fwrite(STDERR, "Use 64-bit Linux PHP CLI >=8.5.\n"); exit(1); }'
 command -v python3 >/dev/null
-"$php_bin" "$composer_file" --version
+composer_version=$("$php_bin" "$composer_file" --no-ansi --version) || { echo 'Composer version check failed.' >&2; exit 2; }
+if ! grep -Eq '^Composer version 2\.' <<< "$composer_version"; then
+    echo 'Expected Composer 2 PHP file/PHAR, not a shell wrapper. In Plesk, pass the actual composer.phar as the third argument.' >&2
+    exit 2
+fi
+printf '%s\n' "$composer_version"
 
 git -C "$root" diff --quiet HEAD -- || { echo 'Commit tracked changes first.' >&2; exit 1; }
 baseline=$(git -C "$root" rev-parse 'v2.0.0^{commit}')
@@ -47,6 +52,7 @@ runner="$work/candidate/benchmarks/channel-delivery.php"
     cd "$work/baseline"
     "$php_bin" "$composer_file" update --with osumionline/framework:9.12.1 --no-install --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
 )
+[[ -s "$work/baseline/composer.lock" ]] || { echo 'Composer did not create a lock file.' >&2; exit 1; }
 cp "$work/baseline/composer.lock" "$work/candidate/composer.lock"
 for name in baseline candidate; do
     (

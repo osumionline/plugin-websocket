@@ -28,6 +28,56 @@ El tercer argumento opcional es `/ruta/a/composer.phar` (adaptarlo a la instalac
 
 Tres rondas de dos procesos separados (baseline/candidato, candidato/baseline, baseline/candidato). Ambos ejecutan el mismo `channel-delivery.php` del candidato contra su propio autoload. Se conservan 10/100/500 sockets, canales únicos y solapados, cinco muestras por modalidad, control de envíos exactos y limpieza; baseline solo legacy, candidato legacy/detailed/contextual. El contexto se construye antes de medir. El marcador `CHANNEL DELIVERY COMPARISON COMPLETED` solo aparece si seis informes y `summary.json` se validan. Si falla, conservar evidencia para diagnóstico y usar otro directorio al repetir; no publicar `.tmp` incompletos. No se guardan secretos ni los locks completos: summary contiene sus hashes, versiones/referencias de dependencias, SHA de revisiones, datos de entorno y mediana de las tres medianas por proceso. `legacy_time_delta_percent` positivo = más tiempo por lote (peor); no es un delta de throughput. Revisar dispersión y todos los informes originales. Objetivo de revisión de 5% no es una prueba estadística; repetir bajo carga comparable si se supera. No concluir mejora por medianas inferiores aisladas.
 
-## S06.2 y S06.3 (pendientes)
+## S06.2: comparación del servidor por red
 
-El runner de red histórico `benchmarks/run.py` y `benchmarks/server.php` todavía no se modifican en S06.1. En S06.2 se añadirá un perfil de extensiones opcional y comparación en copias aisladas, con dependencias idénticas, manteniendo el modo original. Repetir perfiles representativos de 0/1/10/100/500 conexiones, throughput, p50/p95/p99, fanout, lag, RSS/CPU y FD. No equiparar la fase de análisis ni el transporte contador a la red real. S06.3 repetirá ciclos de uso/reconexión con modo combinado, GC natural y comprobación de OFW 10 aislada; no prometer que una prueba acotada descarta toda fuga.
+`benchmarks/run.py` y `benchmarks/server.php` mantienen el perfil histórico `legacy` por defecto. Sin `--comparison-input` se conserva el contenido de las peticiones y las fases históricas; el runner ha cambiado, por lo que la comparación de esta fase utiliza ambos archivos idénticos en ambas revisiones, no compara directamente los tiempos con los JSON históricos. Nuevas opciones:
+
+| `--extension-profile` | Configuración del hijo sintético |
+|---|---|
+| `legacy` | Correlación y modo estricto desactivados, autorización y envío int tradicionales. |
+| `correlation` | Correlación de errores en `data.requestId`, distribución tradicional. |
+| `strict` | Análisis estricto, sin validador de contrato de aplicación, distribución tradicional. |
+| `detailed` | Distribución detallada, autorizador tradicional. |
+| `combined` | Correlación + JSON estricto + distribución detallada y política contextual. |
+
+Los perfiles distintos de legacy activan automáticamente `--comparison-input`. Con esta opción todos los mensajes del cliente incluyen un ID sintético monotónico por conexión; las peticiones de éxito esperan la misma respuesta sin modificaciones, los errores de acción desconocida se comprueban exactamente (con `meta.requestId` solo si corresponde). Antes de medir, comprobar un documento con propiedad duplicada (rechazo estricto, sin correlación) y JSON ilegible. La fase adicional `dispatcher-error` mide peticiones de acción desconocida con identificador válido, no excepciones ni carga adversarial de documentos grandes. Mismo tráfico en las tres variantes de comparación; el contexto de la modalidad combinada se construye dentro del envío medido, con dos escalares, y se verifica el resultado agregado completo antes del acuse de fanout. Los clientes comprueban todas las notificaciones y el acuse; el plugin no garantiza recepción por devolver accepted. Sin BD, TLS, proxy, esquemas de negocio o validador de contrato. No medir con estas opciones el rendimiento de permisos de una aplicación real.
+
+### Comparación aislada (tag exacto y HEAD)
+
+```bash
+git fetch --tags
+bash scripts/compare-network.sh \
+  benchmarks/results/extensions/S06.2/network \
+  /opt/plesk/php/8.6/bin/php \
+  /opt/psa/var/modules/composer/composer.phar
+```
+
+La última ruta es la instalación Plesk usada por el mantenedor; en otros entornos pasar la ruta real de Composer 2. Tanto este comparador como el de S06.1 comprueban que `--version` ejecutado con el PHP elegido devuelva `Composer version 2.*` antes de resolver dependencias; rechazan explícitamente wrappers de shell. También verifican que Composer genere el lock. No cambiar el PHP del sistema. Ambos archivan revisiones confirmadas, requieren metadata Composer idéntica, resuelven una vez OFW 9.12.1 e instalan el mismo lock en directorios temporales independientes. La comparación de red copia los mismos `run.py` y `server.php` del candidato al archivo temporal del tag y verifica igualdad de las tres fixtures Login/Counter/plantilla. Nunca altera el checkout, vendor o lock del usuario.
+
+Cuarto argumento opcional `10`, `100` o `500` (predeterminado): máximo número de conexiones. Para una prueba previa usar 10 y otro directorio de salida, por ejemplo `network-smoke`. No ejecutar 500 si los perfiles menores muestran presión de recursos; se requiere al menos 1024 FD en el shell para el perfil 500, sin elevar límites globales. También aplican los límites del event loop y select(). Ejecutar en horario de baja carga, como usuario normal, sin benchmarks simultáneos; Ctrl+C para interrumpir. Cada corrida es un hijo PHP independiente con watchdog, cleanup y timeouts. Las cuotas de mensajes/tramas por segundo están desactivadas exclusivamente en este servidor sintético, como en la prueba anterior.
+
+Comparación completa: 45 procesos hijos (tres rondas rotando baseline legacy, candidato legacy, candidato combined para cada uno de 0/1/10/100/500 peers). Perfil vacío: 5 s de reposo y 5 s de recuperación, sin sonda de lag. Perfiles conectados: reposo inicial/conectado/recuperación 3 s cada uno; fases pública, protegida y error, máximo 3 s o 2000 peticiones por peer y fase, 100 fanouts, sonda 100 ms. La fase puede alcanzar el límite de peticiones antes de consumir la duración; no asumir carga sostenida. Cada perfil registra p50/p95/p99/máximo, throughput, CPU del servidor, RSS, pico de memoria asignada PHP, FD de reposo/conexión/tras carga/recuperación y lag global (no por fase). No equiparar RSS retenido con fuga ni latencia de loopback con latencia de clientes remotos.
+
+Se conservan los 45 JSON originales (27 con máximo 10, 36 con máximo 100) y `summary.json` con SHAs, huellas de runner/servidor/facade, hash del lock, versiones/referencias, entorno y mediana de tres valores por métrica. `legacy_regression_percent` positivo es peor: para throughput, `100 * (1 - candidato/base)`; para latencia, `100 * (candidato/base - 1)` si base > 0. No agregar percentiles de distintas corridas como si fueran una distribución única. El informe valida recuentos, entorno, hashes, parámetros, versiones instaladas, ausencia de errores, registros de conexiones/canales vacíos tras stop y FD recuperados al nivel inicial. El marcador `NETWORK COMPARISON COMPLETED` solo aparece si termina la validación. Los informes parciales no constituyen una comparación completa; si falla, conservar evidencia para diagnóstico y usar otro directorio al repetir. Revisar dispersión y todos los datos antes de aplicar el objetivo orientativo del 5%. La comparación no falla automáticamente por un delta de rendimiento; se investiga si se repite fuera del objetivo.
+
+### Aislar una modalidad en la instalación actual
+
+```bash
+python3 benchmarks/run.py --php /opt/plesk/php/8.6/bin/php --connections 100 \
+  --seconds 3 --idle-seconds 3 --max-requests-per-peer 2000 --fanout-rounds 100 \
+  --extension-profile combined --output /tmp/combined-100.json
+```
+
+Usar `--extension-profile correlation`, `strict`, `detailed` o `legacy --comparison-input` para localizar una diferencia observada. No sustituir la comparación aislada con dependencias fijadas por esta prueba. El modo soak admite las mismas opciones y verifica un error por peer y ciclo (fuera de las latencias de acciones), preparando S06.3. La colección explícita de GC sigue siendo solo un experimento diagnóstico.
+
+### Pruebas del runner
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/test-network-comparison.py
+```
+
+Nueve tests de Python (dobles de cliente e informes sintéticos), independientes de PHPUnit. Comprueban serialización histórica y con ID, correlación, preflight JSON, deltas, rechazo de errores, descriptores no recuperados, huella incorrecta, fanout incorrecto y entorno diferente. No sustituyen la ejecución de Ratchet/OFW por red. El script de resumen solo trabaja sobre informes ya generados.
+
+## S06.3 (pendiente)
+
+Repetir ciclos de uso/reconexión con modo combinado, GC natural y comprobación de OFW 10 aislada; considerar carga adversarial acotada adicional según resultados. No prometer que una prueba acotada descarta toda fuga. No añadir GC forzado de producción ni cambiar presupuestos sin evidencia.

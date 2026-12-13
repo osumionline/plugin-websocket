@@ -42,14 +42,16 @@ def frame(opcode, payload):
 
 
 class Peer:
-    def __init__(self, reader, writer):
+    def __init__(self, reader, writer, request_ids=False):
         self.reader, self.writer = reader, writer
         self.queue = asyncio.Queue(maxsize=8)
         self.ping_count = 0
+        self.request_ids = request_ids
+        self.request_sequence = 0
         self.task = asyncio.create_task(self.read())
 
     @classmethod
-    async def connect(cls, port):
+    async def connect(cls, port, request_ids=False):
         reader, writer = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', port, limit=8192), TIMEOUT)
         try:
             writer.get_extra_info('socket').setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -65,7 +67,7 @@ class Peer:
             headers = {k.lower(): v.strip() for k, v in headers.items()}
             if not re.match(r'^HTTP/1\.[01] 101\b', lines[0]) or headers.get('sec-websocket-accept') != accept:
                 raise RuntimeError(f'Handshake failed: {lines[0]}')
-            return cls(reader, writer)
+            return cls(reader, writer, request_ids)
         except BaseException:
             writer.close()
             await writer.wait_closed()
@@ -105,7 +107,16 @@ class Peer:
                 self.queue.put_nowait(exc)
 
     async def send(self, action, data):
-        self.writer.write(frame(1, json.dumps({'action': action, 'data': data}, separators=(',', ':')).encode()))
+        request_id = None
+        if self.request_ids:
+            self.request_sequence += 1
+            request_id = f'bench-{self.request_sequence}'
+            data = dict(data, requestId=request_id)
+        await self.send_raw(json.dumps({'action': action, 'data': data}, separators=(',', ':')))
+        return request_id
+
+    async def send_raw(self, payload):
+        self.writer.write(frame(1, payload.encode()))
         await asyncio.wait_for(self.writer.drain(), TIMEOUT)
 
     async def receive(self):
@@ -143,7 +154,29 @@ def phase(before, after):
             'rss_before_bytes': before['rss_bytes'], 'rss_after_bytes': after['rss_bytes']}
 
 
-async def load(peers, action, seconds, cap):
+async def correlated_error(peer, profile):
+    request_id = await peer.send('missing-benchmark-action', {})
+    expected = {'status': 'error', 'error': 'unknown_action'}
+    if profile in ('correlation', 'combined'):
+        if request_id is None:
+            raise RuntimeError('Missing benchmark request identifier')
+        expected['meta'] = {'requestId': request_id}
+    if await peer.receive() != expected:
+        raise RuntimeError('Unexpected dispatcher error or correlation')
+
+
+async def check_input_contract(peer, profile):
+    # Not timed: identical duplicate and malformed input in all comparison profiles.
+    await peer.send_raw('{"action":"missing-benchmark-action","data":{"requestId":"bench-duplicate","x":1,"x":2}}')
+    code = 'bad_request' if profile in ('strict', 'combined') else 'unknown_action'
+    if await peer.receive() != {'status': 'error', 'error': code}:
+        raise RuntimeError('Unexpected duplicate handling')
+    await peer.send_raw('{')
+    if await peer.receive() != {'status': 'error', 'error': 'invalid_json'}:
+        raise RuntimeError('Unexpected malformed JSON handling')
+
+
+async def load(peers, action, seconds, cap, profile='legacy'):
     deadline = time.monotonic() + seconds
     async def worker(peer, user):
         latencies = []
@@ -151,9 +184,12 @@ async def load(peers, action, seconds, cap):
             if time.monotonic() >= deadline:
                 break
             start = time.perf_counter()
-            reply = await peer.request(action, {'number': number})
-            if reply != {'status': 'ok', 'calls': 1, 'number': number, 'userId': user}:
-                raise RuntimeError('Unexpected counter reply')
+            if action == 'dispatcher-error':
+                await correlated_error(peer, profile)
+            else:
+                reply = await peer.request(action, {'number': number})
+                if reply != {'status': 'ok', 'calls': 1, 'number': number, 'userId': user}:
+                    raise RuntimeError('Unexpected counter reply')
             latencies.append((time.perf_counter() - start) * 1000)
         return latencies
     start = time.monotonic()
@@ -221,7 +257,7 @@ async def soak(args, peers, port, pid):
         print(f'Soak cycle {cycle}/{args.soak_cycles}: opening {args.connections} peers', flush=True)
         before = resource_snapshot(pid)
         for i in range(1, args.connections + 1):
-            peer = await Peer.connect(port)
+            peer = await Peer.connect(port, args.comparison_input)
             peers.append(peer)
             if await peer.request('login', {'token': f'bench-{i}'}) != {'status': 'ok'}:
                 raise RuntimeError('Soak login failed')
@@ -260,6 +296,8 @@ async def soak(args, peers, port, pid):
         # Check all peers after the last idle stretch, not only the sender.
         sequence += 1
         request_latencies.extend(await checked_gather(*(action(p, i, sequence) for i, p in enumerate(peers, 1))))
+        if args.comparison_input:
+            await checked_gather(*(correlated_error(p, args.extension_profile) for p in peers))
         final = await diagnostics(peers[0], len(peers), args.probe_ms, True, collect_gc=args.soak_gc)
         active_after = resource_snapshot(pid)
         pings = [p.ping_count for p in peers]
@@ -287,7 +325,8 @@ async def run(args):
     peers = []
     result = {'schema': 1, 'utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
               'platform': platform.platform(), 'python': platform.python_version(),
-              'logical_cpus': os.cpu_count(), 'arguments': vars(args).copy()}
+              'logical_cpus': os.cpu_count(), 'arguments': vars(args).copy(),
+              'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     result['arguments']['output'] = str(args.output)
     try:
         result['git_commit'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
@@ -298,7 +337,7 @@ async def run(args):
         work = Path(tmp)
         with (work / 'process.log').open('w+b') as log:
             child = subprocess.Popen([args.php, str(ROOT / 'benchmarks/server.php'), tmp,
-                                      str(max(1, args.connections)), str(args.probe_ms)], stdout=log, stderr=log)
+                                      str(max(1, args.connections)), str(args.probe_ms), args.extension_profile], stdout=log, stderr=log)
             try:
                 deadline = time.monotonic() + TIMEOUT
                 while True:
@@ -314,13 +353,14 @@ async def run(args):
                 first = sample(child.pid)
                 await asyncio.sleep(args.idle_seconds)
                 result['idle_empty'] = phase(first, sample(child.pid))
+                result['resources_empty'] = resource_snapshot(child.pid)
                 if args.soak_cycles:
                     result['soak'] = await asyncio.wait_for(soak(args, peers, port, child.pid), 550 - args.idle_seconds)
                 else:
                     handshakes, logins = [], []
                     for i in range(1, args.connections + 1):
                         start = time.perf_counter()
-                        p = await Peer.connect(port)
+                        p = await Peer.connect(port, args.comparison_input)
                         peers.append(p)
                         handshakes.append((time.perf_counter() - start) * 1000)
                         start = time.perf_counter()
@@ -333,6 +373,9 @@ async def run(args):
                         for i, p in enumerate(peers, 1):
                             if await p.request('private-counter', {'number': -1}) != {'status': 'ok', 'calls': 1, 'number': -1, 'userId': i}:
                                 raise RuntimeError('Warmup failed')
+                        if args.comparison_input:
+                            await check_input_contract(peers[0], args.extension_profile)
+                        result['resources_connected'] = resource_snapshot(child.pid)
                         first = sample(child.pid)
                         await asyncio.sleep(args.idle_seconds)
                         result['idle_connected'] = phase(first, sample(child.pid))
@@ -341,6 +384,11 @@ async def run(args):
                             first = sample(child.pid)
                             metrics = await load(peers, action, args.seconds, args.max_requests_per_peer)
                             result[action] = metrics | phase(first, sample(child.pid))
+                        if args.comparison_input:
+                            first = sample(child.pid)
+                            result['dispatcher-error'] = await load(
+                                peers, 'dispatcher-error', args.seconds, args.max_requests_per_peer,
+                                args.extension_profile) | phase(first, sample(child.pid))
                         for p in peers:
                             if await p.request('channel', {'operation': 'join'}) != {'status': 'ok'}:
                                 raise RuntimeError('Channel join failed')
@@ -356,17 +404,21 @@ async def run(args):
                             fanout.append((time.perf_counter() - start) * 1000)
                         result['channel_fanout_ms'] = stats(fanout)
                         result['channel_recipients_per_round'] = len(peers)
+                        result['resources_after_load'] = resource_snapshot(child.pid)
                     result['rss_before_disconnect_bytes'] = sample(child.pid)['rss_bytes']
                     await asyncio.gather(*(p.close() for p in peers))
                     peers.clear()
                     first = sample(child.pid)
                     await asyncio.sleep(args.idle_seconds)
                     result['recovery'] = phase(first, sample(child.pid))
+                    result['resources_recovered'] = resource_snapshot(child.pid)
                 child.terminate()
                 await asyncio.to_thread(child.wait, TIMEOUT)
                 if child.returncode != 0:
                     raise RuntimeError('Server shutdown failed: ' + (work / 'process.log').read_text(errors='replace')[-2000:])
                 server = json.loads((work / 'server-report.json').read_text())
+                if server['extension_profile'] != args.extension_profile:
+                    raise RuntimeError('Unexpected server extension profile')
                 server['loop_lag_ms'] = stats(server['loop_lag_ms'])
                 diag = server['diagnostics_after_stop']
                 if server['plugin_errors'] or diag['running'] or diag['stopping'] or any(diag[k] for k in (
@@ -399,8 +451,14 @@ def main():
     parser.add_argument('--soak-seconds', type=float, default=75, help='Connected duration per soak cycle')
     parser.add_argument('--soak-interval', type=float, default=5, help='Minimum interval between paced action/fanout rounds')
     parser.add_argument('--soak-gc', action='store_true', help='Explicitly collect PHP cycles in the final connected snapshot of each soak cycle (diagnostic experiment)')
+    parser.add_argument('--extension-profile', choices=('legacy', 'correlation', 'strict', 'detailed', 'combined'),
+                        default='legacy', help='Opt-in server features (combined enables all four improvements)')
+    parser.add_argument('--comparison-input', action='store_true',
+                        help='Add request IDs to identical traffic and exercise dispatcher errors')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.extension_profile != 'legacy':
+        args.comparison_input = True
     if platform.system() != 'Linux' or not Path('/proc/self/stat').exists():
         parser.error('Linux with /proc required')
     if not (0 <= args.connections <= 500 and 0.1 <= args.seconds <= 60 and 0.1 <= args.idle_seconds <= 60
