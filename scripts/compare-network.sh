@@ -2,8 +2,8 @@
 # Compare WebSocket network workloads on the published tag and committed candidate.
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 4 ]]; then
-    echo 'Usage: compare-network.sh <new-output-directory> [php-cli] [composer-php-file] [max-connections:10|100|500]' >&2
+if [[ $# -lt 1 || $# -gt 5 ]]; then
+    echo 'Usage: compare-network.sh <new-output-directory> [php-cli] [composer-php-file] [max-connections:10|100|500] [standard|recheck]' >&2
     exit 2
 fi
 root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
@@ -20,6 +20,9 @@ composer_file=$(realpath -- "$composer_file")
 "$php_bin" -r 'if (PHP_VERSION_ID < 80500 || PHP_SAPI !== "cli" || PHP_OS_FAMILY !== "Linux" || PHP_INT_SIZE !== 8) { fwrite(STDERR, "Use 64-bit Linux PHP CLI >=8.5.\n"); exit(1); }'
 command -v python3 >/dev/null
 max_connections=${4:-500}
+preset=${5:-standard}
+[[ "$preset" == standard || "$preset" == recheck ]] || { echo 'Expected standard or recheck.' >&2; exit 2; }
+[[ "$preset" != recheck || "$max_connections" == 500 ]] || { echo 'Recheck requires maximum 500 (profiles 10 and 500).' >&2; exit 2; }
 [[ "$max_connections" =~ ^(10|100|500)$ ]] || { echo 'Maximum connections must be 10, 100 or 500.' >&2; exit 2; }
 if [[ "$max_connections" == 500 ]]; then
     fd_limit=$(ulimit -n)
@@ -80,28 +83,42 @@ mkdir -p -- "$(dirname "$output")"
 mkdir -- "$output"
 # Archives are intentionally not Git worktrees. Avoid discovering an enclosing repo.
 export GIT_CEILING_DIRECTORIES="$work"
-for round in 1 2 3; do
-    case "$round" in
-        1) order=(baseline-legacy candidate-legacy candidate-combined) ;;
-        2) order=(candidate-legacy candidate-combined baseline-legacy) ;;
-        3) order=(candidate-combined baseline-legacy candidate-legacy) ;;
-    esac
-    for n in 0 1 10 100 500; do
+rounds=(1 2 3)
+sizes=(0 1 10 100 500)
+if [[ "$preset" == recheck ]]; then rounds=(1 2 3 4); sizes=(10 500); fi
+for round in "${rounds[@]}"; do
+    if [[ "$preset" == recheck ]]; then
+        order=(baseline-legacy candidate-legacy)
+        if (( round % 2 == 0 )); then order=(candidate-legacy baseline-legacy); fi
+    else
+        case "$round" in
+            1) order=(baseline-legacy candidate-legacy candidate-combined) ;;
+            2) order=(candidate-legacy candidate-combined baseline-legacy) ;;
+            3) order=(candidate-combined baseline-legacy candidate-legacy) ;;
+        esac
+    fi
+    for n in "${sizes[@]}"; do
         [[ "$n" -le "$max_connections" ]] || continue
         idle=3
         probe=100
+        seconds=3
+        cap=2000
+        if [[ "$preset" == recheck ]]; then
+            seconds=8
+            if [[ "$n" == 10 ]]; then cap=40000; fi
+        fi
         if [[ "$n" == 0 ]]; then idle=5; probe=0; fi
         for variant in "${order[@]}"; do
             name=${variant%-*}
             profile=${variant##*-}
             echo "Round $round: $variant, $n peers" >&2
             python3 -u "$work/$name/benchmarks/run.py" --php "$php_bin" --connections "$n" \
-                --seconds 3 --idle-seconds "$idle" --max-requests-per-peer 2000 --fanout-rounds 100 \
+                --seconds "$seconds" --idle-seconds "$idle" --max-requests-per-peer "$cap" --fanout-rounds 100 \
                 --probe-ms "$probe" --extension-profile "$profile" --comparison-input \
                 --output "$output/$variant-$n-$round.json"
         done
     done
 done
 python3 "$work/candidate/benchmarks/summarize-network-comparison.py" \
-    "$output" "$work" "$baseline" "$candidate" "$max_connections"
+    "$output" "$work" "$baseline" "$candidate" "$max_connections" "$preset"
 printf '\nNETWORK COMPARISON COMPLETED\nResults: %s\n' "$output"

@@ -203,7 +203,27 @@ async def load(peers, action, seconds, cap, profile='legacy'):
     elapsed = time.monotonic() - start
     values = [v for group in groups for v in group]
     return {'requests': len(values), 'elapsed_s': elapsed, 'requests_per_second': len(values) / elapsed,
-            'latency_ms': stats(values)}
+            'latency_ms': stats(values), 'peers_at_request_cap': sum(len(group) == cap for group in groups)}
+
+
+async def measure_load(peers, action, args, pid):
+    """Record CPU work as well as wall throughput; /proc CPU is tick-granular."""
+    host_before = list(os.getloadavg())
+    client_before = time.process_time()
+    before = sample(pid)
+    metrics = await load(peers, action, args.seconds, args.max_requests_per_peer, args.extension_profile)
+    after = sample(pid)
+    client_cpu = time.process_time() - client_before
+    count = metrics['requests']
+    if count <= 0:
+        raise RuntimeError('No requests completed during load')
+    return metrics | phase(before, after) | {
+        'load_elapsed_s': metrics['elapsed_s'],
+        'server_cpu_us_per_request': (after['cpu_s'] - before['cpu_s']) * 1e6 / count,
+        'client_cpu_us_per_request': client_cpu * 1e6 / count,
+        'host_loadavg_before': host_before,
+        'host_loadavg_after': list(os.getloadavg()),
+    }
 
 
 # Extra snapshots are only taken in soak mode, never in the short profiles.
@@ -381,14 +401,9 @@ async def run(args):
                         result['idle_connected'] = phase(first, sample(child.pid))
                         for action in ('counter', 'private-counter'):
                             print(f'Measuring {action} ...', flush=True)
-                            first = sample(child.pid)
-                            metrics = await load(peers, action, args.seconds, args.max_requests_per_peer)
-                            result[action] = metrics | phase(first, sample(child.pid))
+                            result[action] = await measure_load(peers, action, args, child.pid)
                         if args.comparison_input:
-                            first = sample(child.pid)
-                            result['dispatcher-error'] = await load(
-                                peers, 'dispatcher-error', args.seconds, args.max_requests_per_peer,
-                                args.extension_profile) | phase(first, sample(child.pid))
+                            result['dispatcher-error'] = await measure_load(peers, 'dispatcher-error', args, child.pid)
                         for p in peers:
                             if await p.request('channel', {'operation': 'join'}) != {'status': 'ok'}:
                                 raise RuntimeError('Channel join failed')
@@ -462,7 +477,8 @@ def main():
     if platform.system() != 'Linux' or not Path('/proc/self/stat').exists():
         parser.error('Linux with /proc required')
     if not (0 <= args.connections <= 500 and 0.1 <= args.seconds <= 60 and 0.1 <= args.idle_seconds <= 60
-            and 1 <= args.max_requests_per_peer <= 2000 and 1 <= args.fanout_rounds <= 100
+            and 1 <= args.max_requests_per_peer <= 40000
+            and args.connections * args.max_requests_per_peer <= 1000000 and 1 <= args.fanout_rounds <= 100
             and (args.probe_ms == 0 or 10 <= args.probe_ms <= 1000)):
         parser.error('Arguments outside documented bounds')
     if not (0 <= args.soak_cycles <= 20 and 0.1 <= args.soak_seconds <= 240 and 0.1 <= args.soak_interval <= 60):

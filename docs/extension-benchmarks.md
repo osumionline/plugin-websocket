@@ -81,3 +81,21 @@ Nueve tests de Python (dobles de cliente e informes sintéticos), independientes
 ## S06.3 (pendiente)
 
 Repetir ciclos de uso/reconexión con modo combinado, GC natural y comprobación de OFW 10 aislada; considerar carga adversarial acotada adicional según resultados. No prometer que una prueba acotada descarta toda fuga. No añadir GC forzado de producción ni cambiar presupuestos sin evidencia.
+
+## S06.2-R — Repetición focalizada del camino legacy
+
+Los 45 informes de S06.2 son válidos funcionalmente, pero no se supera el objetivo orientativo del 5% en todos los perfiles. Antes de S06.3 ejecutar un contraste específico sin cambiar producción. No repetir los perfiles 0/1/100 ni la variante combined en esta prueba; conservar íntegramente S06.2.
+
+```bash
+nohup bash scripts/compare-network.sh \
+  benchmarks/results/extensions/S06.2/recheck \
+  /opt/plesk/php/8.6/bin/php \
+  /opt/psa/var/modules/composer/composer.phar 500 recheck \
+  > ~/benchmark-S06.2-recheck.log 2>&1 < /dev/null &
+```
+
+Quinto argumento `recheck` (requiere cuarto argumento 500): solo 10 y 500 peers, baseline legacy y candidato legacy, cuatro rondas alternando AB/BA/AB/BA por tamaño, 16 procesos independientes y summary.json. Fases pública/protegida/error de 8 s, máximo 40000 peticiones por peer en 10 y 2000 en 500; el runner admite hasta 40000 por peer con presupuesto total máximo de un millón de peticiones por fase. El resumen rechaza fases que alcancen el cap en algún peer o duren menos de 7.9 s. Se mantienen los 100 fanouts, sonda, reposos, mismo tráfico, verificación de respuestas y limpieza, referencias y lock compartido. El modo `standard` conserva los parámetros y variantes de S06.2. Ejecutar sin otros benchmarks en paralelo; no alterar prioridades, servicios, afinidad ni límites globales del servidor. Comprobar salida y marcador de fin en el log. Los 16 informes y summary deben estar presentes para considerar el contraste completo.
+
+Además del throughput y latencias, el runner registra `load_elapsed_s` (intervalo de throughput), `peers_at_request_cap`, `server_cpu_us_per_request` (delta de utime+stime de /proc, dividido por peticiones completadas), `client_cpu_us_per_request` (tiempo CPU del proceso Python durante la fase, incluye validación y cálculo de estadísticas), y carga media global del host antes/después. El campo histórico `elapsed_s` incluye el intervalo de muestreo externo, no necesariamente el mismo intervalo que throughput. La CPU del servidor es una aproximación con resolución de ticks, incluye actividad de transporte/timers y no aísla las instrucciones PHP; tampoco la carga media identifica qué otros procesos compiten por CPU. El resumen recheck incluye medianas por variante y medianas de deltas emparejados por ronda (`paired_legacy_regression_percent`, positivo = peor). Revisar dispersión y CPU por petición junto a throughput/p99; no inferir causalidad automática ni ocultar diferencias que superen 5%. Si persiste aumento de coste CPU, localizar y medir camino de dispatcher/auth antes de release. Si no, documentar incertidumbre y contrastar estabilidad en S06.3.
+
+Pruebas del runner: 14 métodos Python, incluidos CPU por petición, intervalos y rechazo de recheck corto, cap y CPU inválida. PHPUnit sigue con 322 tests; no se cambia código del plugin.
