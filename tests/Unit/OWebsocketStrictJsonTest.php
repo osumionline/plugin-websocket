@@ -284,4 +284,70 @@ final class OWebsocketStrictJsonTest extends WebsocketTestCase {
         OWebsocket::handleMessage('{"action":"echo","data":{"x":1,"x":2}}');
         self::assertSame(['{"status":"error","error":"bad_request"}'], $socket->messages);
     }
+
+    /**
+     * Shape checks on the typed tree must preserve the native envelope contract,
+     * including numeric keys, ignored fields, scalar roots and decoder boundaries.
+     * @return void
+     */
+    public function testAnalyzedEnvelopeMatchesNativeEnvelope(): void {
+        $cases = [
+            'null', '[]', '1', 'true', '"read"', '{}',
+            '{"action":"read"}', '{"action":null,"data":{}}',
+            '{"action":true,"data":{}}', '{"action":" ","data":{}}',
+            '{"action":"read","data":[]}', '{"action":"read","data":null}',
+            '{"action":" read ","data":{},"extra":true}',
+            '{"action":"read","data":{"0":1}}', '{"action":"read","data":{"-1":1}}',
+            '{"action":"read","data":{"01":1,"+1":2,"nested":{"0":1},"object":{},"list":[]}}',
+            '{"\u0061ction":"read","\u0064ata":{"name":"\uD83D\uDE80","value":null}}',
+            '{"action":"read","data":{"big":9223372036854775808,"exponent":1e9999,"negativeZero":-0.0,"fraction":1.0}}',
+            '{"action":"read","data":{"value":"\u0000"}}',
+            '{"action":"read","data":{"a\u0000b":1}}',
+            '{"action":"read","data":{"\u0000a":1}}',
+            '{"action":"read","data":{},"ignored":{"\u0000":1}}',
+            '{"action":false,"data":{},"ignored":[{"\u0000a":1}]}',
+            '{"action":"read","data":{"literal":"\\u0000"}}',
+            '{"action":"read","data":{"nested":' . str_repeat('[', 61) . '0' . str_repeat(']', 61) . '}}',
+        ];
+        foreach ($cases as $message) {
+            $root = \Osumi\OsumiFramework\Plugins\OWebsocketJsonAnalyzer::analyze($message);
+            self::assertInstanceOf(OWebsocketJsonValue::class, $root);
+            self::assertSame(
+                \Osumi\OsumiFramework\Plugins\OWebsocketMessageEnvelope::parse($message, 64),
+                \Osumi\OsumiFramework\Plugins\OWebsocketMessageEnvelope::parseAnalyzed($message, 64, $root),
+                $message
+            );
+        }
+    }
+
+    /**
+     * Native object-decoder errors must not become correlated bad requests or
+     * reach authentication, even when the offending name is outside data.
+     * @return void
+     */
+    public function testAnalyzedEnvelopePreservesInvalidPropertyNameErrors(): void {
+        $socket = $this->connect(1);
+        OWebsocket::setUserData(7, 'fixture-a');
+        OWebsocketAction::register('private', EchoComponent::class, true);
+        $calls = 0;
+        OWebsocket::setValidateMethod(static function (string $token) use (&$calls): array {
+            $calls++;
+            return ['id' => 7];
+        });
+        OWebsocket::setStrictJson(true);
+        OWebsocket::setErrorCorrelation(['data', 'requestId']);
+        foreach ([
+            '{"action":"private","data":{"requestId":"a","\u0000":1}}',
+            '{"action":"private","data":{"requestId":"b"},"ignored":[{"\u0000x":true}]}',
+            '{"action":false,"data":{"requestId":"c"},"ignored":{"\u0000":1}}',
+        ] as $message) {
+            OWebsocket::handleMessage($message);
+        }
+        self::assertSame(0, $calls);
+        self::assertSame(array_fill(0, 3, '{"status":"error","error":"invalid_json"}'), $socket->messages);
+        OWebsocket::handleMessage('{"action":"private","data":{"requestId":"d","value":"\u0000"}}');
+        self::assertSame(1, $calls);
+        self::assertSame('ok', json_decode($socket->messages[3], true, 512, JSON_THROW_ON_ERROR)['status']);
+    }
+
 }

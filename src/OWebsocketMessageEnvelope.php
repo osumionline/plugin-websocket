@@ -26,6 +26,34 @@ final class OWebsocketMessageEnvelope {
     }
 
     /**
+     * Reuse the complete, duplicate-free typed tree of the same original document.
+     * Keep native associative decoding for the historical OFW parameter contract.
+     * PHP object decoding rejects NUL-prefixed property names, even in ignored
+     * fields; when a NUL escape occurs, keep the full legacy decoder path so
+     * that this rejection and its precedence remain identical.
+     *
+     * @internal Only call with a successful analysis of these exact bytes and depth.
+     * @param string $message Original JSON document.
+     * @param int $depth Validated native decoder depth.
+     * @param OWebsocketJsonValue $root Complete original typed tree.
+     * @return array{action:string,data:array<string,mixed>}|OWebsocketError Valid envelope or rejection.
+     */
+    public static function parseAnalyzed(string $message, int $depth, OWebsocketJsonValue $root): array|OWebsocketError {
+        if (str_contains($message, '\u0000')) {
+            return self::parse($message, $depth);
+        }
+        $action = $root->getProperty('action')?->getString();
+        if ($action === null || $root->getProperty('data')?->type !== OWebsocketJsonType::Object) {
+            return OWebsocketError::BadRequest;
+        }
+        $action = trim($action);
+        if ($action === '') {
+            return OWebsocketError::BadRequest;
+        }
+        return self::decodeParameters($message, $depth, $action);
+    }
+
+    /**
      * Validate object shape before converting the parameters to OFW arrays.
      * Malformed JSON, invalid UTF-8 and excessive depth are decoder errors.
      * Keep the existing PHP associative decoding of nested objects and arrays.
@@ -52,6 +80,17 @@ final class OWebsocketMessageEnvelope {
         // The old dispatcher already decoded valid JSON twice. Discard the first
         // tree before converting, rather than holding both representations at once.
         unset($envelope);
+        return self::decodeParameters($message, $depth, $action);
+    }
+
+    /**
+     * Convert the already shape-checked envelope to legacy OFW parameters.
+     * @param string $message Original JSON document.
+     * @param int $depth Validated native decoder depth.
+     * @param string $action Normalized non-empty action.
+     * @return array{action:string,data:array<string,mixed>}|OWebsocketError Valid envelope or rejection.
+     */
+    private static function decodeParameters(string $message, int $depth, string $action): array|OWebsocketError {
         try {
             $data = json_decode($message, true, $depth, JSON_THROW_ON_ERROR)['data'];
         } catch (JsonException) {

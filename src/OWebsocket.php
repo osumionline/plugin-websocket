@@ -1932,7 +1932,9 @@ final class OWebsocket {
 			}
 			$original = $analysis;
 		}
-		$envelope = OWebsocketMessageEnvelope::parse($message, $depth);
+		$envelope = $original === null
+			? OWebsocketMessageEnvelope::parse($message, $depth)
+			: OWebsocketMessageEnvelope::parseAnalyzed($message, $depth, $original);
 		if ($envelope instanceof OWebsocketError) {
 			self::debug('message_rejected', 'Invalid message envelope.');
 			self::sendDispatcherError($sender, $envelope, $message, $correlation, $depth, $original);
