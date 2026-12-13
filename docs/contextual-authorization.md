@@ -84,4 +84,4 @@ mkdir -p benchmarks/results/extensions/S05
   > benchmarks/results/extensions/S05/channel-delivery.json
 ```
 
-Las cifras no acreditan capacidad real, ni que todas las regresiones estén por debajo del objetivo del 5%. La comparación completa de red y la evaluación de S06 siguen pendientes.
+Las cifras no acreditan capacidad real, ni que todas las regresiones estén por debajo del objetivo del 5 %. La comparación completa de red y la evaluación de S06 están documentadas en [extension-benchmarks.md](extension-benchmarks.md). Las limitaciones identificadas han sido aceptadas para la publicación de 2.1.0.

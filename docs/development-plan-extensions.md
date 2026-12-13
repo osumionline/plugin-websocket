@@ -231,3 +231,71 @@ El mantenedor aprueba 2.1.0 y acepta las limitaciones de rendimiento documentada
 La comparación S06.2-R no acredita el objetivo orientativo del 5 % en todas las métricas. Se acepta para esta publicación la señal residual de CPU y latencia de errores, sin atribuir causalidad no demostrada ni retirar protecciones. No se repiten los benchmarks por cambios exclusivamente de documentación, versión y herramientas de publicación. Los resultados y sus límites quedan en [extension-benchmarks.md](extension-benchmarks.md).
 
 Base S07 `e80dfbaf39e3acfb850e2782c0d901ee97b032ae`. Fijar 2.1.0 en Composer, changelog y guías; conservar los registros históricos. Adaptar `scripts/check-release.sh` para seleccionar explícitamente PHP CLI y Composer PHAR, validar el candidato y comprobar la versión exacta instalada desde Packagist después del tag. Véase [procedimiento](release-checklist-2.1.0.md). Sin cambios en producción, tests, dependencias, baseline, CI ni resultados crudos. S08.2 validará la candidata; S08.3 creará tag/release y comprobará Packagist; S08.4 registrará fecha efectiva, referencia, evidencias y contratos para Void Universe. No considerar publicada la versión hasta verificar la instalación real.
+
+## S08.2 — Validación de la candidata
+
+Candidata 2.1.0:
+`b0921e48aab7795c1883dfc810ef4ee4e33d4b4a`.
+
+El mantenedor confirma la ejecución satisfactoria de
+scripts/check-release.sh en modo candidate sobre Debian
+con PHP 8.6 y Composer 2.
+
+Validación de metadatos, resolución de dependencias,
+requisitos de plataforma, auditoría, lint, PHPUnit,
+instalación limpia sin dependencias de desarrollo y
+autoload superados.
+
+CI 49098878859 superada en ambas configuraciones:
+PHP 8.5 y PHP 8.6 con OFW 9.12.1.
+
+Suite: 322 tests y 2015 aserciones.
+
+## S08.3 — Publicación
+
+- Versión: 2.1.0.
+- Fecha: 13/12/2026.
+- Tag: v2.1.0.
+- Commit: b0921e48aab7795c1883dfc810ef4ee4e33d4b4a.
+- GitHub Release: publicada a las 11:07:20 UTC.
+- Packagist: publicación confirmada a las 11:07 UTC.
+
+Referencias:
+
+- [GitHub Release](https://github.com/osumionline/plugin-websocket/releases/tag/v2.1.0)
+- [Packagist](https://packagist.org/packages/osumionline/plugin-websocket#2.1.0)
+- [CI](https://github.com/osumionline/plugin-websocket/actions/runs/49098878859)
+
+El tag y la referencia publicada en Packagist coinciden
+con la candidata validada.
+
+## S08.4 — Verificación y cierre
+
+El mantenedor confirma la ejecución satisfactoria de
+scripts/check-release.sh en modo published.
+
+Instalación real de la versión exacta 2.1.0 desde
+Composer, requisitos de plataforma, auditoría,
+referencia Git y autoload verificados.
+
+Se cierra el desarrollo de WS-S01, WS-S02, WS-S03
+y WS-S04. WS-S05 (generación automática de AsyncAPI)
+permanece aplazado.
+
+Se mantienen los requisitos PHP >=8.5 y OFW ^9.12.1.
+La compatibilidad experimental con OFW 10 no implica
+soporte oficial de su futura versión estable.
+
+Se aceptan las limitaciones de rendimiento documentadas
+en S06. No se garantiza entrega, ausencia de fugas,
+capacidad de producción ni cumplimiento generalizado
+del objetivo orientativo del 5 %.
+
+No se introduce GC periódico ni se eliminan protecciones
+para mejorar los benchmarks.
+
+Void Universe puede adoptar plugin-websocket ^2.1 y
+continuar con el desarrollo de las librerías cliente
+WebSocket y generación de código desde AsyncAPI.
+
+Estado final: COMPLETADO Y PUBLICADO.
