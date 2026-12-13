@@ -1,0 +1,242 @@
+{
+  "schema": 1,
+  "utc": "2026-12-13T00:49:24Z",
+  "platform": "Linux-6.17.13-1-pve-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "logical_cpus": 2,
+  "arguments": {
+    "php": "/opt/plesk/php/8.6/bin/php",
+    "connections": 500,
+    "seconds": 8.0,
+    "idle_seconds": 3.0,
+    "max_requests_per_peer": 2000,
+    "fanout_rounds": 100,
+    "probe_ms": 100,
+    "soak_cycles": 0,
+    "soak_seconds": 75,
+    "soak_interval": 5,
+    "soak_gc": false,
+    "extension_profile": "legacy",
+    "comparison_input": true,
+    "output": "/home/dunedain/plugin-websocket/benchmarks/results/extensions/S06.2/recheck/baseline-legacy-500-3.json"
+  },
+  "runner_sha256": "bb1c3a59deb3a2a9ddca8aaa544a3ca004e4efea5d82f63df37a3ab14276fc81",
+  "git_commit": null,
+  "idle_empty": {
+    "elapsed_s": 3.002677693963051,
+    "cpu_percent_one_core": 0.0,
+    "rss_before_bytes": 33865728,
+    "rss_after_bytes": 33865728
+  },
+  "resources_empty": {
+    "at": 24060962.39623321,
+    "cpu_s": 0.03,
+    "rss_bytes": 33865728,
+    "open_fds": 5
+  },
+  "handshake_ms": {
+    "samples": 500,
+    "p50": 0.3502257168292999,
+    "p95": 0.5926713347434998,
+    "p99": 0.6659924983978271,
+    "max": 4.929643124341965
+  },
+  "login_ms": {
+    "samples": 500,
+    "p50": 0.18315017223358154,
+    "p95": 0.31415000557899475,
+    "p99": 0.3546960651874542,
+    "max": 0.5832873284816742
+  },
+  "resources_connected": {
+    "at": 24060962.846143853,
+    "cpu_s": 0.38,
+    "rss_bytes": 50511872,
+    "open_fds": 505
+  },
+  "idle_connected": {
+    "elapsed_s": 3.002995513379574,
+    "cpu_percent_one_core": 0.6660016610378482,
+    "rss_before_bytes": 50511872,
+    "rss_after_bytes": 50511872
+  },
+  "counter": {
+    "requests": 127594,
+    "elapsed_s": 8.041852589696646,
+    "requests_per_second": 15901.768785843922,
+    "latency_ms": {
+      "samples": 127594,
+      "p50": 27.430128306150436,
+      "p95": 58.348920196294785,
+      "p99": 81.56133443117142,
+      "max": 95.33386677503586
+    },
+    "peers_at_request_cap": 0,
+    "cpu_percent_one_core": 90.02900661566473,
+    "rss_before_bytes": 50511872,
+    "rss_after_bytes": 50642944,
+    "load_elapsed_s": 8.023887261748314,
+    "server_cpu_us_per_request": 56.74248005392102,
+    "client_cpu_us_per_request": 44.527821684405225,
+    "host_loadavg_before": [
+      7.67626953125,
+      8.21875,
+      7.193359375
+    ],
+    "host_loadavg_after": [
+      9.85693359375,
+      8.65869140625,
+      7.34716796875
+    ]
+  },
+  "private-counter": {
+    "requests": 106290,
+    "elapsed_s": 8.03575138375163,
+    "requests_per_second": 13248.5392188839,
+    "latency_ms": {
+      "samples": 106290,
+      "p50": 33.348266035318375,
+      "p95": 70.10865211486816,
+      "p99": 78.19364964962006,
+      "max": 88.31290528178215
+    },
+    "peers_at_request_cap": 0,
+    "cpu_percent_one_core": 84.74627542322784,
+    "rss_before_bytes": 50642944,
+    "rss_after_bytes": 50642944,
+    "load_elapsed_s": 8.022771283984184,
+    "server_cpu_us_per_request": 64.06999717753317,
+    "client_cpu_us_per_request": 36.161009699877695,
+    "host_loadavg_before": [
+      9.85693359375,
+      8.65869140625,
+      7.34716796875
+    ],
+    "host_loadavg_after": [
+      10.22509765625,
+      8.7705078125,
+      7.3974609375
+    ]
+  },
+  "dispatcher-error": {
+    "requests": 264709,
+    "elapsed_s": 8.049497857689857,
+    "requests_per_second": 33056.1339055204,
+    "latency_ms": {
+      "samples": 264709,
+      "p50": 13.67247849702835,
+      "p95": 22.2260020673275,
+      "p99": 30.74563667178154,
+      "max": 49.91743341088295
+    },
+    "peers_at_request_cap": 0,
+    "cpu_percent_one_core": 90.5646554466215,
+    "rss_before_bytes": 50642944,
+    "rss_after_bytes": 50642944,
+    "load_elapsed_s": 8.007863253355026,
+    "server_cpu_us_per_request": 27.539675643820193,
+    "client_cpu_us_per_request": 29.245995032280728,
+    "host_loadavg_before": [
+      10.22509765625,
+      8.7705078125,
+      7.3974609375
+    ],
+    "host_loadavg_after": [
+      9.806640625,
+      8.70751953125,
+      7.38427734375
+    ]
+  },
+  "channel_fanout_ms": {
+    "samples": 100,
+    "p50": 15.740331262350082,
+    "p95": 27.2231362760067,
+    "p99": 31.16409108042717,
+    "max": 35.7196144759655
+  },
+  "channel_recipients_per_round": 500,
+  "resources_after_load": {
+    "at": 24060991.79454324,
+    "cpu_s": 22.72,
+    "rss_bytes": 51298304,
+    "open_fds": 505
+  },
+  "rss_before_disconnect_bytes": 51298304,
+  "recovery": {
+    "elapsed_s": 3.00241706892848,
+    "cpu_percent_one_core": 0.0,
+    "rss_before_bytes": 51298304,
+    "rss_after_bytes": 51298304
+  },
+  "resources_recovered": {
+    "at": 24060994.814264137,
+    "cpu_s": 22.73,
+    "rss_bytes": 51298304,
+    "open_fds": 5
+  },
+  "server": {
+    "php": "8.6.0",
+    "php_binary": "/opt/plesk/php/8.6/bin/php",
+    "loop": "React\\EventLoop\\StreamSelectLoop",
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "packages": {
+      "cboden/ratchet": "v0.4.4",
+      "ratchet/rfc6455": "v0.3.1",
+      "react/event-loop": "v1.6.0",
+      "react/socket": "v1.17.0",
+      "osumionline/framework": "9.12.1"
+    },
+    "settings": {
+      "host": "localhost",
+      "bind_address": "127.0.0.1",
+      "port": 0,
+      "path": "/benchmark",
+      "debug": true,
+      "handle_signals": true,
+      "allowed_origins": [
+        "https://benchmark.example.test"
+      ],
+      "allow_missing_origin": false,
+      "max_tcp_connections": 508,
+      "max_connections": 508,
+      "max_unauthenticated_connections": 32,
+      "handshake_timeout": 10,
+      "authentication_timeout": 30,
+      "heartbeat_interval": 30,
+      "heartbeat_timeout": 60,
+      "max_message_bytes": 65536,
+      "max_messages_per_second": 0,
+      "max_frames_per_second": 0,
+      "max_frames_per_message": 128,
+      "max_json_depth": 64
+    },
+    "probe_ms": 100,
+    "extension_profile": "legacy",
+    "facade_sha256": "6e573668ed662016bd41217622256f64c33eb1718f9e08d782d2371f17bd461d",
+    "server_sha256": "b963a351f9b122b4b7a596c2ad8e8ab2a38f0fb3a041b614e2ffcade51b6dec7",
+    "loop_lag_ms": {
+      "samples": 341,
+      "p50": 0.6201839999999947,
+      "p95": 13.564496000000005,
+      "p99": 22.303140999999997,
+      "max": 24.977824
+    },
+    "plugin_errors": 0,
+    "diagnostics_after_stop": {
+      "running": false,
+      "stopping": false,
+      "connections": 0,
+      "associated_connections": 0,
+      "users": 0,
+      "actions": 4,
+      "timers": 0,
+      "tcp_connections": 0,
+      "upgraded_connections": 0,
+      "awaiting_first_validation": 0,
+      "channels": 0,
+      "channel_memberships": 0
+    },
+    "php_peak_allocated_bytes": 20971520
+  }
+}
