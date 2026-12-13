@@ -176,6 +176,30 @@ async def check_input_contract(peer, profile):
         raise RuntimeError('Unexpected malformed JSON handling')
 
 
+async def check_strict_soak_contract(peer, profile):
+    """One bounded near-limit document per case, outside the paced measurements."""
+    prefix = '{"action":"missing-benchmark-action","data":{"requestId":"bench-wide","items":['
+    body = prefix + ','.join(['0'] * 31990) + ']'
+    expected = {'status': 'error', 'error': 'unknown_action'}
+    if profile == 'combined':
+        expected['meta'] = {'requestId': 'bench-wide'}
+    cases = (
+        (body + '}}', expected),
+        (body + ',"duplicate":1,"duplicate":2}}', {'status': 'error', 'error': 'bad_request'}),
+        (body + '}', {'status': 'error', 'error': 'invalid_json'}),
+    )
+    for payload, response in cases:
+        await peer.send_raw(payload)
+        if await peer.receive() != response:
+            raise RuntimeError('Unexpected near-limit strict JSON handling')
+    return len(cases)
+
+
+def require_recovered_fds(baseline, snapshot):
+    if snapshot['open_fds'] != baseline['open_fds']:
+        raise RuntimeError('Soak FD recovery mismatch')
+
+
 async def load(peers, action, seconds, cap, profile='legacy'):
     deadline = time.monotonic() + seconds
     async def worker(peer, user):
@@ -276,6 +300,7 @@ async def soak(args, peers, port, pid):
     for cycle in range(1, args.soak_cycles + 1):
         print(f'Soak cycle {cycle}/{args.soak_cycles}: opening {args.connections} peers', flush=True)
         before = resource_snapshot(pid)
+        require_recovered_fds(baseline, before)
         for i in range(1, args.connections + 1):
             peer = await Peer.connect(port, args.comparison_input)
             peers.append(peer)
@@ -288,6 +313,14 @@ async def soak(args, peers, port, pid):
                 raise RuntimeError('Soak join failed')
         active_before = resource_snapshot(pid)
         joined = await diagnostics(peers[0], len(peers), args.probe_ms, True)
+        # Exercise rejection and correlation after every reconnect, including a
+        # bounded wide tree and late duplicate/syntax errors in strict profiles.
+        contract_checks = 0
+        if args.comparison_input:
+            await check_input_contract(peers[0], args.extension_profile)
+            contract_checks = 2
+        if args.extension_profile in ('strict', 'combined'):
+            contract_checks += await check_strict_soak_contract(peers[0], args.extension_profile)
         snapshots = []
         request_latencies, fanout_latencies = [], []
         deadline = time.monotonic() + args.soak_seconds
@@ -328,12 +361,15 @@ async def soak(args, peers, port, pid):
         recovery_before = resource_snapshot(pid)
         await asyncio.sleep(args.idle_seconds)
         recovery_after = resource_snapshot(pid)
+        require_recovered_fds(baseline, recovery_after)
         cycles.append({'cycle': cycle, 'before_connect': before, 'initial_php': initial,
                        'joined_php': joined, 'final_php': final,
                        'connected': phase(active_before, active_after),
                        'samples': snapshots, 'active_after': active_after,
                        'requests': stats(request_latencies), 'fanout_ms': stats(fanout_latencies),
                        'notifications': len(fanout_latencies) * args.connections,
+                       'input_contract_checks': contract_checks,
+                       'dispatcher_error_replies': args.connections if args.comparison_input else 0,
                        'heartbeat_pings': {'min': min(pings), 'max': max(pings), 'total': sum(pings)},
                        'recovery': phase(recovery_before, recovery_after), 'after_recovery': recovery_after})
         print(f'Cycle {cycle}: recovery RSS {recovery_after["rss_bytes"] / 1048576:.2f} MiB, '

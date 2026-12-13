@@ -78,9 +78,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/test-network-comparison.py
 
 Nueve tests de Python (dobles de cliente e informes sintéticos), independientes de PHPUnit. Comprueban serialización histórica y con ID, correlación, preflight JSON, deltas, rechazo de errores, descriptores no recuperados, huella incorrecta, fanout incorrecto y entorno diferente. No sustituyen la ejecución de Ratchet/OFW por red. El script de resumen solo trabaja sobre informes ya generados.
 
-## S06.3 (pendiente)
+## S06.3
 
-Repetir ciclos de uso/reconexión con modo combinado, GC natural y comprobación de OFW 10 aislada; considerar carga adversarial acotada adicional según resultados. No prometer que una prueba acotada descarta toda fuga. No añadir GC forzado de producción ni cambiar presupuestos sin evidencia.
+Véase el protocolo de estabilidad y compatibilidad al final de este documento.
 
 ## S06.2-R — Repetición focalizada del camino legacy
 
@@ -99,3 +99,51 @@ Quinto argumento `recheck` (requiere cuarto argumento 500): solo 10 y 500 peers,
 Además del throughput y latencias, el runner registra `load_elapsed_s` (intervalo de throughput), `peers_at_request_cap`, `server_cpu_us_per_request` (delta de utime+stime de /proc, dividido por peticiones completadas), `client_cpu_us_per_request` (tiempo CPU del proceso Python durante la fase, incluye validación y cálculo de estadísticas), y carga media global del host antes/después. El campo histórico `elapsed_s` incluye el intervalo de muestreo externo, no necesariamente el mismo intervalo que throughput. La CPU del servidor es una aproximación con resolución de ticks, incluye actividad de transporte/timers y no aísla las instrucciones PHP; tampoco la carga media identifica qué otros procesos compiten por CPU. El resumen recheck incluye medianas por variante y medianas de deltas emparejados por ronda (`paired_legacy_regression_percent`, positivo = peor). Revisar dispersión y CPU por petición junto a throughput/p99; no inferir causalidad automática ni ocultar diferencias que superen 5%. Si persiste aumento de coste CPU, localizar y medir camino de dispatcher/auth antes de release. Si no, documentar incertidumbre y contrastar estabilidad en S06.3.
 
 Pruebas del runner: 14 métodos Python, incluidos CPU por petición, intervalos y rechazo de recheck corto, cap y CPU inválida. PHPUnit sigue con 322 tests; no se cambia código del plugin.
+
+
+## S06.3 — Estabilidad y compatibilidad
+
+### Cierre de la recogida de datos de rendimiento
+
+[Contraste S06.2-R](../benchmarks/results/extensions/S06.2/recheck/summary.json), cuatro rondas de 8 s, mismo lock y PHP 8.6.0/OFW 9.12.1. Deltas de medianas de throughput público/protegido: 10 peers +2.62/+0.15%; 500 peers +3.80/-7.61% (positivo = peor). P99 público/protegido: 10 +3.26/-2.76%; 500 -7.04/-10.53%. No reproducimos la regresión generalizada de S06.2 en esas medianas. Sin embargo, para 500 peers en público el delta de medianas de CPU servidor por petición es +6.91% (56.24→60.12 us) y cliente +6.31%; la mediana de los deltas emparejados de throughput/CPU servidor/CPU cliente es +7.86/+8.87/+9.95%. P99 del error dispatcher a 500 +13.09% (medianas), +18.00% emparejado; p99 fanout -10.09%. No se ha acreditado el umbral orientativo del 5% en todas las métricas. Variación en ambos procesos y entre rondas, dos CPU lógicas, no permiten atribuir causalidad al plugin; no ocultar la señal ni optimizar eliminando controles de seguridad. No cambiar producción en S06.3. La cuestión de rendimiento permanece abierta para la decisión de publicación (S08); si se exige acreditar el 5% en ese perfil, se requiere un contraste adicional controlado/aislado del dispatcher, no otra afirmación basada en estas medianas.
+
+### Pruebas prolongadas con las cuatro extensiones
+
+Se utiliza la instalación del candidato ya probada (PHP 8.6 CLI, OFW 9.12.1, Linux, pcntl, GC natural activo, al menos 1024 FD disponibles para el perfil 500), sin resolver ni cambiar dependencias locales. El script comprueba HEAD tracked limpio y hash de lock al principio/final, y no sobreescribe informes. Ejecutar como usuario normal, sin otros benchmarks en paralelo, sin alterar servicios ni límites globales. La sonda y los límites de transporte sintéticos conservan las condiciones documentadas de S06.2. No es una prueba de capacidad en producción ni una simulación de SQL/TLS o de lógica de negocio real.
+
+```bash
+nohup bash scripts/check-extension-stability.sh \
+  benchmarks/results/extensions/S06.3/stability \
+  /opt/plesk/php/8.6/bin/php \
+  > ~/benchmark-S06.3.log 2>&1 < /dev/null &
+```
+
+Cinco procesos independientes, secuenciales, siempre `combined` con identificadores de petición:
+
+| Perfil | Peers | Ciclos | Conectado/ciclo | Reposo | Sonda | GC explícito |
+|---|---:|---:|---:|---:|---:|---|
+| idle | 0 | 0 | — | 60 s antes y después | No | No |
+| soak-100 | 100 | 5 | 75 s | 5 s | 100 ms | No |
+| soak-500 | 500 | 3 | 75 s | 5 s | 100 ms | No |
+| churn-natural | 10 | 20 | 10 s | 2 s | No | No |
+| churn-explicit-gc | 10 | 20 | 10 s | 2 s | No | Sí, diagnóstico |
+
+Actividad pautada cada 5 s, acciones protegidas por peer y fanout comprobado por los receptores. Cada ciclo comprueba la ausencia de pertenencias previas, suscripciones correctas, error correlacionado de cada peer al final y heartbeat en ciclos largos. Además, un solo peer comprueba por ciclo JSON pequeño duplicado/malformado y tres mensajes cercanos a 64 KiB (64061/64089/64060 bytes, 31990 elementos): documento válido con acción desconocida e ID correlacionado, duplicado tardío sin correlación, sintaxis incompleta sin correlación. Son peticiones fuera de los intervalos de latencia pautada; el siguiente counter verifica recuperación. El caso ancho añade picos de memoria deliberados; no equiparar estos resultados con la versión anterior del soak. No se repiten mensajes anchos en un bucle de saturación, ni se cambian límites de producción.
+
+Se exige recuperar FD iniciales por ciclo y antes del siguiente, además de verificar todos los diagnósticos al final. El resumen verifica las cinco huellas y referencias de las ejecuciones, argumentos, lock, entorno y versiones instaladas que publica el servidor, exactitud de mensajes/contadores, estado sin errores, recuperación de FD, heartbeat, y presencia o ausencia de GC explícito. Se guardan RSS antes/conectado/recuperado, heap PHP conectado, GC (runs, roots, collected), latencias, lag y recuentos por ciclo, y diferencias último menos primero. Los 20 ciclos con recolección manual miden `gc_collect_cycles()` en el último snapshot **todavía conectado**, no después de cerrar todos los sockets; comparar heap antes/después en esa fase equivalente con GC natural. No añadir recolección forzada a producción. Un RSS mayor tras el pico puede ser memoria retenida por el allocator; el contraste ayuda a identificar ciclos recuperables, no demuestra ausencia de fugas. No se declara automáticamente aprobado por una cifra de memoria; revisar series y dispersión.
+
+`tail -f ~/benchmark-S06.3.log` para consultar la salida; no cancelar ni lanzar otra instancia si el runner sigue activo. El marcador `EXTENSION STABILITY CHECK COMPLETED` se emite únicamente después de validar los cinco JSON y `summary.json`. Si se interrumpe, conservar el directorio parcial y repetir con ruta nueva. No subir informes incompletos como evidencia de éxito.
+
+### OFW 10 (referencia de desarrollo aislada)
+
+Tras completar las pruebas de estabilidad, repetir la suite completa en OFW 10 contra `f29369d1ab2c3032c2801755b9d95e1bf92ab67a`, la misma revisión de desarrollo probada en 2.0.0 y HEAD de `10.x-dev` al revisar S06.3. El script histórico `check-ofw10.sh` admite ahora PHP CLI y PHAR explícitos, comprueba Composer 2 para evitar el wrapper de Plesk, instala en archivos temporales sin scripts/plugins, verifica requisitos de plataforma y la referencia instalada; ejecuta PHPUnit con el CLI indicado (el script `test` de Composer es `phpunit`). La versión 10.0.0-dev se aplica solo al repositorio path temporal, sin ampliar la restricción real de Composer. La comprobación no es soporte de una futura versión estable. Esperados 322 tests, conservar la baseline existente sin suprimir incidencias nuevas.
+
+```bash
+set -o pipefail
+bash scripts/check-ofw10.sh \
+  /opt/plesk/php/8.6/bin/php \
+  /opt/psa/var/modules/composer/composer.phar \
+  2>&1 | tee benchmarks/results/extensions/S06.3/ofw10-compatibility.txt
+```
+
+Comprobar el marcador `OFW DEVELOPMENT COMPATIBILITY CHECK PASSED` y resultado de PHPUnit antes de subir el log. La suite habitual ya pasa en OFW 9.12.1 (PHP 8.5/8.6); no cambiar composer.json ni baseline en este bloque. Ejecutar las 14 pruebas Python de comparación y las 11 nuevas de estabilidad (`PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/test-extension-stability.py`) antes de los benchmarks. Los tests del arnés usan dobles e informes sintéticos; no sustituyen los procesos reales.
