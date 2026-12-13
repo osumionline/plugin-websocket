@@ -1,0 +1,129 @@
+{
+    "php": "8.6.0",
+    "php_binary": "\/opt\/plesk\/php\/8.6\/bin\/php",
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "samples": 5,
+    "has_detailed_api": false,
+    "has_contextual_api": false,
+    "facade_sha256": "6e573668ed662016bd41217622256f64c33eb1718f9e08d782d2371f17bd461d",
+    "fixture": "counting transport; all selected sockets authorized; no network or SQL",
+    "cases": {
+        "10-single": {
+            "connections": 10,
+            "profile": "single",
+            "iterations_per_sample": 1000,
+            "legacy": {
+                "samples_us_per_batch": [
+                    27.259158,
+                    36.586795,
+                    40.109064,
+                    36.631569,
+                    33.300449
+                ],
+                "median_us_per_batch": 36.586795,
+                "max_peak_delta_bytes": 10512
+            }
+        },
+        "10-overlap": {
+            "connections": 10,
+            "profile": "overlap",
+            "iterations_per_sample": 1000,
+            "legacy": {
+                "samples_us_per_batch": [
+                    45.458831,
+                    44.647874,
+                    42.506829,
+                    39.359292,
+                    42.673491
+                ],
+                "median_us_per_batch": 42.673491,
+                "max_peak_delta_bytes": 10512
+            }
+        },
+        "100-single": {
+            "connections": 100,
+            "profile": "single",
+            "iterations_per_sample": 100,
+            "legacy": {
+                "samples_us_per_batch": [
+                    294.85943,
+                    294.54695,
+                    259.45751,
+                    283.21746,
+                    264.35939
+                ],
+                "median_us_per_batch": 283.21746,
+                "max_peak_delta_bytes": 86656
+            }
+        },
+        "100-overlap": {
+            "connections": 100,
+            "profile": "overlap",
+            "iterations_per_sample": 100,
+            "legacy": {
+                "samples_us_per_batch": [
+                    416.80955,
+                    394.23451,
+                    363.94105,
+                    357.6587,
+                    482.14445
+                ],
+                "median_us_per_batch": 394.23451,
+                "max_peak_delta_bytes": 86656
+            }
+        },
+        "500-single": {
+            "connections": 500,
+            "profile": "single",
+            "iterations_per_sample": 40,
+            "legacy": {
+                "samples_us_per_batch": [
+                    1485.6449,
+                    1912.437475,
+                    1560.613875,
+                    1415.766175,
+                    2089.350125
+                ],
+                "median_us_per_batch": 1560.613875,
+                "max_peak_delta_bytes": 409472
+            }
+        },
+        "500-overlap": {
+            "connections": 500,
+            "profile": "overlap",
+            "iterations_per_sample": 40,
+            "legacy": {
+                "samples_us_per_batch": [
+                    2574.1983,
+                    2535.57755,
+                    2987.306525,
+                    2841.545625,
+                    3079.42455
+                ],
+                "median_us_per_batch": 2841.545625,
+                "max_peak_delta_bytes": 409472
+            }
+        }
+    },
+    "dependencies": {
+        "osumionline\/framework": "9.12.1",
+        "cboden\/ratchet": "v0.4.4",
+        "ratchet\/rfc6455": "v0.3.1"
+    },
+    "plugin_errors": 0,
+    "diagnostics_after_cleanup": {
+        "running": false,
+        "stopping": false,
+        "connections": 0,
+        "associated_connections": 0,
+        "users": 0,
+        "actions": 0,
+        "timers": 0,
+        "tcp_connections": 0,
+        "upgraded_connections": 0,
+        "awaiting_first_validation": 0,
+        "channels": 0,
+        "channel_memberships": 0
+    }
+}
