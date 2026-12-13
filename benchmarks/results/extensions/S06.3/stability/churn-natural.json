@@ -1,0 +1,3473 @@
+{
+  "schema": 1,
+  "utc": "2026-12-13T08:29:22Z",
+  "platform": "Linux-6.17.13-1-pve-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "logical_cpus": 2,
+  "arguments": {
+    "php": "/opt/plesk/php/8.6/bin/php",
+    "connections": 10,
+    "seconds": 5,
+    "idle_seconds": 2.0,
+    "max_requests_per_peer": 1000,
+    "fanout_rounds": 10,
+    "probe_ms": 0,
+    "soak_cycles": 20,
+    "soak_seconds": 10.0,
+    "soak_interval": 5.0,
+    "soak_gc": false,
+    "extension_profile": "combined",
+    "comparison_input": true,
+    "output": "/home/dunedain/plugin-websocket/benchmarks/results/extensions/S06.3/stability/churn-natural.json"
+  },
+  "runner_sha256": "e7b44dd0c53821fa1632dd167b6c3aba0c3cfdf65a7e5d18e2dce0c77b2291fe",
+  "git_commit": "64515d507ab50384b4c05f56d94be9fba8e5a89c",
+  "git_dirty": false,
+  "idle_empty": {
+    "elapsed_s": 2.0014764070510864,
+    "cpu_percent_one_core": 0.0,
+    "rss_before_bytes": 33542144,
+    "rss_after_bytes": 33542144
+  },
+  "resources_empty": {
+    "at": 24088559.60725436,
+    "cpu_s": 0.04,
+    "rss_bytes": 33542144,
+    "open_fds": 5
+  },
+  "soak": {
+    "baseline": {
+      "at": 24088559.607368235,
+      "cpu_s": 0.04,
+      "rss_bytes": 33542144,
+      "open_fds": 5
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "before_connect": {
+          "at": 24088559.60744608,
+          "cpu_s": 0.04,
+          "rss_bytes": 33542144,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 4480944,
+          "php_allocated_bytes": 6291456,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 0,
+            "collected": 0,
+            "threshold": 10001,
+            "buffer_size": 16384,
+            "roots": 565,
+            "application_time": 2.045838429,
+            "collector_time": 0,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 4501344,
+          "php_allocated_bytes": 6291456,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 0,
+            "collected": 0,
+            "threshold": 10001,
+            "buffer_size": 16384,
+            "roots": 568,
+            "application_time": 2.048128503,
+            "collector_time": 0,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5078112,
+          "php_allocated_bytes": 8388608,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 237,
+            "application_time": 12.100795514,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.053002141416073,
+          "cpu_percent_one_core": 0.2984183190054924,
+          "rss_before_bytes": 34852864,
+          "rss_after_bytes": 38871040
+        },
+        "samples": [
+          {
+            "at": 24088559.678866323,
+            "cpu_s": 0.08,
+            "rss_bytes": 38871040,
+            "open_fds": 15
+          },
+          {
+            "at": 24088564.679600716,
+            "cpu_s": 0.08,
+            "rss_bytes": 38871040,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088569.68127552,
+          "cpu_s": 0.08,
+          "rss_bytes": 38871040,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.3149082660675049,
+          "p95": 3.289695829153061,
+          "p99": 3.4879744052886963,
+          "max": 3.4879744052886963
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.5289092659950256,
+          "p95": 1.3364031910896301,
+          "p99": 1.3364031910896301,
+          "max": 1.3364031910896301
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.000769406557083,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 38871040,
+          "rss_after_bytes": 38871040
+        },
+        "after_recovery": {
+          "at": 24088571.682404857,
+          "cpu_s": 0.08,
+          "rss_bytes": 38871040,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 2,
+        "before_connect": {
+          "at": 24088571.68253532,
+          "cpu_s": 0.08,
+          "rss_bytes": 38871040,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 5181128,
+          "php_allocated_bytes": 8388608,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 669,
+            "application_time": 14.107012941,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5185984,
+          "php_allocated_bytes": 8388608,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 669,
+            "application_time": 14.10879227,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5186032,
+          "php_allocated_bytes": 8388608,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 679,
+            "application_time": 24.152762123,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.044316802173853,
+          "cpu_percent_one_core": 0.298676361875675,
+          "rss_before_bytes": 38871040,
+          "rss_after_bytes": 38916096
+        },
+        "samples": [
+          {
+            "at": 24088571.76558564,
+            "cpu_s": 0.12,
+            "rss_bytes": 38916096,
+            "open_fds": 15
+          },
+          {
+            "at": 24088576.733319703,
+            "cpu_s": 0.12,
+            "rss_bytes": 38916096,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088581.733257405,
+          "cpu_s": 0.12,
+          "rss_bytes": 38916096,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.6645938158035278,
+          "p95": 1.8406100571155548,
+          "p99": 1.8679536879062653,
+          "max": 1.8679536879062653
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.5767680704593658,
+          "p95": 40.354691445827484,
+          "p99": 40.354691445827484,
+          "max": 40.354691445827484
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0010007321834564,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 38916096,
+          "rss_after_bytes": 38916096
+        },
+        "after_recovery": {
+          "at": 24088583.73468272,
+          "cpu_s": 0.12,
+          "rss_bytes": 38916096,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 3,
+        "before_connect": {
+          "at": 24088583.734807864,
+          "cpu_s": 0.12,
+          "rss_bytes": 38916096,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 5290328,
+          "php_allocated_bytes": 8388608,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 899,
+            "application_time": 26.158733801,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5295184,
+          "php_allocated_bytes": 8388608,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 899,
+            "application_time": 26.16003825,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5557376,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 909,
+            "application_time": 36.208279042,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.0486003421247,
+          "cpu_percent_one_core": 0.1990326942963197,
+          "rss_before_bytes": 38916096,
+          "rss_after_bytes": 40095744
+        },
+        "samples": [
+          {
+            "at": 24088583.822360504,
+            "cpu_s": 0.15,
+            "rss_bytes": 40095744,
+            "open_fds": 15
+          },
+          {
+            "at": 24088588.788538355,
+            "cpu_s": 0.15,
+            "rss_bytes": 40095744,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088593.788818788,
+          "cpu_s": 0.15,
+          "rss_bytes": 40095744,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.658942550420761,
+          "p95": 1.9847899675369263,
+          "p99": 2.0460933446884155,
+          "max": 2.0460933446884155
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.9236074984073639,
+          "p95": 40.47432914376259,
+          "p99": 40.47432914376259,
+          "max": 40.47432914376259
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0016662292182446,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40095744,
+          "rss_after_bytes": 40095744
+        },
+        "after_recovery": {
+          "at": 24088595.791165963,
+          "cpu_s": 0.15,
+          "rss_bytes": 40095744,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 4,
+        "before_connect": {
+          "at": 24088595.791364606,
+          "cpu_s": 0.15,
+          "rss_bytes": 40095744,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 5660392,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1129,
+            "application_time": 38.217680425,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5665248,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1129,
+            "application_time": 38.219466677,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5665296,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1139,
+            "application_time": 48.260495599,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.041401278227568,
+          "cpu_percent_one_core": 0.19917538843274113,
+          "rss_before_bytes": 40095744,
+          "rss_after_bytes": 40095744
+        },
+        "samples": [
+          {
+            "at": 24088595.874402262,
+            "cpu_s": 0.19,
+            "rss_bytes": 40095744,
+            "open_fds": 15
+          },
+          {
+            "at": 24088600.83780824,
+            "cpu_s": 0.19,
+            "rss_bytes": 40095744,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088605.841019645,
+          "cpu_s": 0.19,
+          "rss_bytes": 40095744,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.644335687160492,
+          "p95": 4.189915955066681,
+          "p99": 4.223514348268509,
+          "max": 4.223514348268509
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.6709955632686615,
+          "p95": 41.93951562047005,
+          "p99": 41.93951562047005,
+          "max": 41.93951562047005
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.001828633248806,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40095744,
+          "rss_after_bytes": 40095744
+        },
+        "after_recovery": {
+          "at": 24088607.84344062,
+          "cpu_s": 0.19,
+          "rss_bytes": 40095744,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 5,
+        "before_connect": {
+          "at": 24088607.843565162,
+          "cpu_s": 0.19,
+          "rss_bytes": 40095744,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 5768312,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1359,
+            "application_time": 50.269342023,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5773168,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1359,
+            "application_time": 50.271153582,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5773216,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1369,
+            "application_time": 60.310798205,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.039911702275276,
+          "cpu_percent_one_core": 0.298807408766367,
+          "rss_before_bytes": 40095744,
+          "rss_after_bytes": 40095744
+        },
+        "samples": [
+          {
+            "at": 24088607.927681215,
+            "cpu_s": 0.22,
+            "rss_bytes": 40095744,
+            "open_fds": 15
+          },
+          {
+            "at": 24088612.892341528,
+            "cpu_s": 0.22,
+            "rss_bytes": 40095744,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088617.891232833,
+          "cpu_s": 0.22,
+          "rss_bytes": 40095744,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.247551292181015,
+          "p95": 1.9947141408920288,
+          "p99": 2.279374748468399,
+          "max": 2.279374748468399
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.5356520414352417,
+          "p95": 40.35480320453644,
+          "p99": 40.35480320453644,
+          "max": 40.35480320453644
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.001634504646063,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40095744,
+          "rss_after_bytes": 40095744
+        },
+        "after_recovery": {
+          "at": 24088619.893186644,
+          "cpu_s": 0.22,
+          "rss_bytes": 40095744,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 6,
+        "before_connect": {
+          "at": 24088619.893334944,
+          "cpu_s": 0.22,
+          "rss_bytes": 40095744,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 5881864,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1589,
+            "application_time": 62.317987199,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5886720,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1589,
+            "application_time": 62.320437322,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5886768,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1599,
+            "application_time": 72.37249821,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.052418749779463,
+          "cpu_percent_one_core": 0.29843563769822223,
+          "rss_before_bytes": 40095744,
+          "rss_after_bytes": 40357888
+        },
+        "samples": [
+          {
+            "at": 24088619.948015545,
+            "cpu_s": 0.25,
+            "rss_bytes": 40357888,
+            "open_fds": 15
+          },
+          {
+            "at": 24088624.953915548,
+            "cpu_s": 0.25,
+            "rss_bytes": 40357888,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088629.952988934,
+          "cpu_s": 0.25,
+          "rss_bytes": 40357888,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.5697292983531952,
+          "p95": 1.719936728477478,
+          "p99": 1.7835833132266998,
+          "max": 1.7835833132266998
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.538848340511322,
+          "p95": 0.7354766130447388,
+          "p99": 0.7354766130447388,
+          "max": 0.7354766130447388
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.001688741147518,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40357888,
+          "rss_after_bytes": 40357888
+        },
+        "after_recovery": {
+          "at": 24088631.955166902,
+          "cpu_s": 0.25,
+          "rss_bytes": 40357888,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 7,
+        "before_connect": {
+          "at": 24088631.955311216,
+          "cpu_s": 0.25,
+          "rss_bytes": 40357888,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 5989784,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1819,
+            "application_time": 74.381415207,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5994640,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1819,
+            "application_time": 74.383205976,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 5994688,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 1829,
+            "application_time": 84.42183545,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.03896202892065,
+          "cpu_percent_one_core": 0.2988356755765661,
+          "rss_before_bytes": 40357888,
+          "rss_after_bytes": 40366080
+        },
+        "samples": [
+          {
+            "at": 24088632.03764438,
+            "cpu_s": 0.28,
+            "rss_bytes": 40366080,
+            "open_fds": 15
+          },
+          {
+            "at": 24088637.004401356,
+            "cpu_s": 0.29,
+            "rss_bytes": 40366080,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088642.00232269,
+          "cpu_s": 0.29,
+          "rss_bytes": 40366080,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.4350637793540955,
+          "p95": 1.6908831894397736,
+          "p99": 2.061348408460617,
+          "max": 2.061348408460617
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.9984895586967468,
+          "p95": 41.18463397026062,
+          "p99": 41.18463397026062,
+          "max": 41.18463397026062
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.000583726912737,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40366080,
+          "rss_after_bytes": 40366080
+        },
+        "after_recovery": {
+          "at": 24088644.003356166,
+          "cpu_s": 0.29,
+          "rss_bytes": 40366080,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 8,
+        "before_connect": {
+          "at": 24088644.00350816,
+          "cpu_s": 0.29,
+          "rss_bytes": 40366080,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6097704,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2049,
+            "application_time": 86.429691261,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6102560,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2049,
+            "application_time": 86.431533548,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6102608,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2059,
+            "application_time": 96.476773537,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.045554146170616,
+          "cpu_percent_one_core": 0.298639572924268,
+          "rss_before_bytes": 40366080,
+          "rss_after_bytes": 40632320
+        },
+        "samples": [
+          {
+            "at": 24088644.091636248,
+            "cpu_s": 0.32,
+            "rss_bytes": 40632320,
+            "open_fds": 15
+          },
+          {
+            "at": 24088649.052436832,
+            "cpu_s": 0.33,
+            "rss_bytes": 40632320,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088654.057255924,
+          "cpu_s": 0.33,
+          "rss_bytes": 40632320,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.475900411605835,
+          "p95": 1.7144009470939636,
+          "p99": 1.7225146293640137,
+          "max": 1.7225146293640137
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.5775876343250275,
+          "p95": 40.37885367870331,
+          "p99": 40.37885367870331,
+          "max": 40.37885367870331
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0020525828003883,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40632320,
+          "rss_after_bytes": 40632320
+        },
+        "after_recovery": {
+          "at": 24088656.059760895,
+          "cpu_s": 0.33,
+          "rss_bytes": 40632320,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 9,
+        "before_connect": {
+          "at": 24088656.0599071,
+          "cpu_s": 0.33,
+          "rss_bytes": 40632320,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6205624,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2279,
+            "application_time": 98.484942274,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6210480,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2279,
+            "application_time": 98.487074472,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6210528,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2289,
+            "application_time": 108.528243427,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.04151837527752,
+          "cpu_percent_one_core": 0.29875959868639745,
+          "rss_before_bytes": 40632320,
+          "rss_after_bytes": 40632320
+        },
+        "samples": [
+          {
+            "at": 24088656.146627884,
+            "cpu_s": 0.36,
+            "rss_bytes": 40632320,
+            "open_fds": 15
+          },
+          {
+            "at": 24088661.111562412,
+            "cpu_s": 0.36,
+            "rss_bytes": 40632320,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088666.10871808,
+          "cpu_s": 0.36,
+          "rss_bytes": 40632320,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.5584975481033325,
+          "p95": 1.7192810773849487,
+          "p99": 1.7543509602546692,
+          "max": 1.7543509602546692
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.4230998456478119,
+          "p95": 41.46474227309227,
+          "p99": 41.46474227309227,
+          "max": 41.46474227309227
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0022205114364624,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40632320,
+          "rss_after_bytes": 40632320
+        },
+        "after_recovery": {
+          "at": 24088668.11142372,
+          "cpu_s": 0.36,
+          "rss_bytes": 40632320,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 10,
+        "before_connect": {
+          "at": 24088668.111586504,
+          "cpu_s": 0.36,
+          "rss_bytes": 40632320,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6313544,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2509,
+            "application_time": 110.538760356,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6318400,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2509,
+            "application_time": 110.541146099,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6318448,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2519,
+            "application_time": 120.589947529,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.049171943217516,
+          "cpu_percent_one_core": 0.29853205985044284,
+          "rss_before_bytes": 40632320,
+          "rss_after_bytes": 40656896
+        },
+        "samples": [
+          {
+            "at": 24088668.206283394,
+            "cpu_s": 0.39,
+            "rss_bytes": 40656896,
+            "open_fds": 15
+          },
+          {
+            "at": 24088673.169613905,
+            "cpu_s": 0.39,
+            "rss_bytes": 40656896,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088678.17042807,
+          "cpu_s": 0.39,
+          "rss_bytes": 40656896,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.501191407442093,
+          "p95": 1.9661597907543182,
+          "p99": 1.9905529916286469,
+          "max": 1.9905529916286469
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.6338432431221008,
+          "p95": 42.263466864824295,
+          "p99": 42.263466864824295,
+          "max": 42.263466864824295
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.001543737947941,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40656896,
+          "rss_after_bytes": 40656896
+        },
+        "after_recovery": {
+          "at": 24088680.17242019,
+          "cpu_s": 0.39,
+          "rss_bytes": 40656896,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 11,
+        "before_connect": {
+          "at": 24088680.172540992,
+          "cpu_s": 0.39,
+          "rss_bytes": 40656896,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6421464,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2739,
+            "application_time": 122.597840641,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6426320,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2739,
+            "application_time": 122.600078016,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6426368,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2749,
+            "application_time": 132.652452221,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.052757248282433,
+          "cpu_percent_one_core": 0.3979007849496634,
+          "rss_before_bytes": 40656896,
+          "rss_after_bytes": 40804352
+        },
+        "samples": [
+          {
+            "at": 24088680.2277904,
+            "cpu_s": 0.43,
+            "rss_bytes": 40804352,
+            "open_fds": 15
+          },
+          {
+            "at": 24088685.233038377,
+            "cpu_s": 0.43,
+            "rss_bytes": 40804352,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088690.23297209,
+          "cpu_s": 0.43,
+          "rss_bytes": 40804352,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.5225596725940704,
+          "p95": 1.787923276424408,
+          "p99": 1.8085241317749023,
+          "max": 1.8085241317749023
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.6493553519248962,
+          "p95": 0.7099546492099762,
+          "p99": 0.7099546492099762,
+          "max": 0.7099546492099762
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0022381246089935,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 40804352,
+          "rss_after_bytes": 40804352
+        },
+        "after_recovery": {
+          "at": 24088692.2357868,
+          "cpu_s": 0.43,
+          "rss_bytes": 40804352,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 12,
+        "before_connect": {
+          "at": 24088692.235943865,
+          "cpu_s": 0.43,
+          "rss_bytes": 40804352,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6529384,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2969,
+            "application_time": 134.66159508,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6534240,
+          "php_allocated_bytes": 10485760,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2969,
+            "application_time": 134.663881236,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6534288,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 2979,
+            "application_time": 144.717647886,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.054172240197659,
+          "cpu_percent_one_core": 0.29838358925319336,
+          "rss_before_bytes": 40804352,
+          "rss_after_bytes": 41328640
+        },
+        "samples": [
+          {
+            "at": 24088692.29176004,
+            "cpu_s": 0.47,
+            "rss_bytes": 41328640,
+            "open_fds": 15
+          },
+          {
+            "at": 24088697.29269638,
+            "cpu_s": 0.47,
+            "rss_bytes": 41328640,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088702.29820266,
+          "cpu_s": 0.47,
+          "rss_bytes": 41328640,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.379590481519699,
+          "p95": 2.046830952167511,
+          "p99": 2.0848214626312256,
+          "max": 2.0848214626312256
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.5132853984832764,
+          "p95": 0.551961362361908,
+          "p99": 0.551961362361908,
+          "max": 0.551961362361908
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0022326707839966,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41328640,
+          "rss_after_bytes": 41328640
+        },
+        "after_recovery": {
+          "at": 24088704.301200192,
+          "cpu_s": 0.47,
+          "rss_bytes": 41328640,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 13,
+        "before_connect": {
+          "at": 24088704.3013428,
+          "cpu_s": 0.47,
+          "rss_bytes": 41328640,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6641400,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3199,
+            "application_time": 146.72621115,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6646256,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3199,
+            "application_time": 146.727854865,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6646304,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3209,
+            "application_time": 156.781017514,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.053502794355154,
+          "cpu_percent_one_core": 0.3978712774860843,
+          "rss_before_bytes": 41328640,
+          "rss_after_bytes": 41328640
+        },
+        "samples": [
+          {
+            "at": 24088704.359078836,
+            "cpu_s": 0.5,
+            "rss_bytes": 41328640,
+            "open_fds": 15
+          },
+          {
+            "at": 24088709.36234862,
+            "cpu_s": 0.5,
+            "rss_bytes": 41328640,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088714.36148816,
+          "cpu_s": 0.51,
+          "rss_bytes": 41328640,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.392081379890442,
+          "p95": 1.530032604932785,
+          "p99": 1.5328265726566315,
+          "max": 1.5328265726566315
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.569608062505722,
+          "p95": 0.6105788052082062,
+          "p99": 0.6105788052082062,
+          "max": 0.6105788052082062
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.002196002751589,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41328640,
+          "rss_after_bytes": 41328640
+        },
+        "after_recovery": {
+          "at": 24088716.364133622,
+          "cpu_s": 0.51,
+          "rss_bytes": 41328640,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 14,
+        "before_connect": {
+          "at": 24088716.364293016,
+          "cpu_s": 0.51,
+          "rss_bytes": 41328640,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6749320,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3429,
+            "application_time": 158.791269388,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6754176,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3429,
+            "application_time": 158.793580451,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6754224,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3439,
+            "application_time": 168.84340741,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.05018961057067,
+          "cpu_percent_one_core": 0.39800244124676526,
+          "rss_before_bytes": 41328640,
+          "rss_after_bytes": 41328640
+        },
+        "samples": [
+          {
+            "at": 24088716.419165995,
+            "cpu_s": 0.55,
+            "rss_bytes": 41328640,
+            "open_fds": 15
+          },
+          {
+            "at": 24088721.423790336,
+            "cpu_s": 0.55,
+            "rss_bytes": 41328640,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088726.42388496,
+          "cpu_s": 0.55,
+          "rss_bytes": 41328640,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.538701355457306,
+          "p95": 1.8132291734218597,
+          "p99": 1.8426328897476196,
+          "max": 1.8426328897476196
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.7689818739891052,
+          "p95": 0.8040964603424072,
+          "p99": 0.8040964603424072,
+          "max": 0.8040964603424072
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.000593777745962,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41328640,
+          "rss_after_bytes": 41328640
+        },
+        "after_recovery": {
+          "at": 24088728.424962662,
+          "cpu_s": 0.55,
+          "rss_bytes": 41328640,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 15,
+        "before_connect": {
+          "at": 24088728.425114006,
+          "cpu_s": 0.55,
+          "rss_bytes": 41328640,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6857240,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3659,
+            "application_time": 170.849204762,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6862096,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3659,
+            "application_time": 170.850516174,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6862144,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3669,
+            "application_time": 180.893674149,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.043504308909178,
+          "cpu_percent_one_core": 0.2987005240131988,
+          "rss_before_bytes": 41328640,
+          "rss_after_bytes": 41852928
+        },
+        "samples": [
+          {
+            "at": 24088728.51150357,
+            "cpu_s": 0.58,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          },
+          {
+            "at": 24088733.48054064,
+            "cpu_s": 0.59,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088738.47420679,
+          "cpu_s": 0.59,
+          "rss_bytes": 41852928,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.409679651260376,
+          "p95": 1.9989050924777985,
+          "p99": 2.09721177816391,
+          "max": 2.09721177816391
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 1.4070942997932434,
+          "p95": 40.24511203169823,
+          "p99": 40.24511203169823,
+          "max": 40.24511203169823
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.00128473341465,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "after_recovery": {
+          "at": 24088740.475927357,
+          "cpu_s": 0.59,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 16,
+        "before_connect": {
+          "at": 24088740.47609472,
+          "cpu_s": 0.59,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 6965160,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3889,
+            "application_time": 182.90230453,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6970016,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3889,
+            "application_time": 182.904087705,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 6970064,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 3899,
+            "application_time": 192.944683907,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.04091938212514,
+          "cpu_percent_one_core": 0.19918494750195934,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "samples": [
+          {
+            "at": 24088740.559581578,
+            "cpu_s": 0.61,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          },
+          {
+            "at": 24088745.524814088,
+            "cpu_s": 0.61,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088750.52515613,
+          "cpu_s": 0.61,
+          "rss_bytes": 41852928,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.2380555272102356,
+          "p95": 1.4511719346046448,
+          "p99": 1.4817602932453156,
+          "max": 1.4817602932453156
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.45165419578552246,
+          "p95": 40.834151208400726,
+          "p99": 40.834151208400726,
+          "max": 40.834151208400726
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0016797073185444,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "after_recovery": {
+          "at": 24088752.527184647,
+          "cpu_s": 0.61,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 17,
+        "before_connect": {
+          "at": 24088752.527349062,
+          "cpu_s": 0.61,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 7073080,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4119,
+            "application_time": 194.95229968,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7077936,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4119,
+            "application_time": 194.954742539,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7077984,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4129,
+            "application_time": 205.011983337,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.057611718773842,
+          "cpu_percent_one_core": 0.29828154872991486,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "samples": [
+          {
+            "at": 24088752.59030752,
+            "cpu_s": 0.65,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          },
+          {
+            "at": 24088757.592439268,
+            "cpu_s": 0.65,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088762.592457607,
+          "cpu_s": 0.65,
+          "rss_bytes": 41852928,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.2907758355140686,
+          "p95": 1.4214999973773956,
+          "p99": 1.4400333166122437,
+          "max": 1.4400333166122437
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.4660598933696747,
+          "p95": 0.8780509233474731,
+          "p99": 0.8780509233474731,
+          "max": 0.8780509233474731
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.000763453543186,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "after_recovery": {
+          "at": 24088764.593623094,
+          "cpu_s": 0.65,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 18,
+        "before_connect": {
+          "at": 24088764.593787756,
+          "cpu_s": 0.65,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 7181000,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4349,
+            "application_time": 207.018569664,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7185856,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4349,
+            "application_time": 207.020026269,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7185904,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4359,
+            "application_time": 217.063667818,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.043951958417892,
+          "cpu_percent_one_core": 0.29868721121128766,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "samples": [
+          {
+            "at": 24088764.68234413,
+            "cpu_s": 0.69,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          },
+          {
+            "at": 24088769.648918428,
+            "cpu_s": 0.69,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088774.644154884,
+          "cpu_s": 0.69,
+          "rss_bytes": 41852928,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.5233010053634644,
+          "p95": 2.5338828563690186,
+          "p99": 2.558879554271698,
+          "max": 2.558879554271698
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.8534826338291168,
+          "p95": 40.63012823462486,
+          "p99": 40.63012823462486,
+          "max": 40.63012823462486
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0022111758589745,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "after_recovery": {
+          "at": 24088776.646828905,
+          "cpu_s": 0.69,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 19,
+        "before_connect": {
+          "at": 24088776.646982312,
+          "cpu_s": 0.69,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 7288920,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4579,
+            "application_time": 219.072833881,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7293776,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4579,
+            "application_time": 219.074486442,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7293824,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4589,
+            "application_time": 229.132727249,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.058609839528799,
+          "cpu_percent_one_core": 0.29825195010651084,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "samples": [
+          {
+            "at": 24088776.712744273,
+            "cpu_s": 0.72,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          },
+          {
+            "at": 24088781.710795365,
+            "cpu_s": 0.72,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088786.713267855,
+          "cpu_s": 0.72,
+          "rss_bytes": 41852928,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.886799931526184,
+          "p95": 3.5017095506191254,
+          "p99": 3.655150532722473,
+          "max": 3.655150532722473
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.5959346890449524,
+          "p95": 4.7358013689517975,
+          "p99": 4.7358013689517975,
+          "max": 4.7358013689517975
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.002223636955023,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "after_recovery": {
+          "at": 24088788.71618895,
+          "cpu_s": 0.72,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        }
+      },
+      {
+        "cycle": 20,
+        "before_connect": {
+          "at": 24088788.71633607,
+          "cpu_s": 0.72,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        },
+        "initial_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 0,
+            "channel_memberships": 0
+          },
+          "php_used_bytes": 7396840,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4809,
+            "application_time": 231.142235342,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "joined_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7401696,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4809,
+            "application_time": 231.144159992,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "final_php": {
+          "diagnostics": {
+            "running": true,
+            "stopping": false,
+            "connections": 10,
+            "associated_connections": 10,
+            "users": 10,
+            "actions": 4,
+            "timers": 0,
+            "tcp_connections": 10,
+            "upgraded_connections": 10,
+            "awaiting_first_validation": 0,
+            "channels": 1,
+            "channel_memberships": 10
+          },
+          "php_used_bytes": 7401744,
+          "php_allocated_bytes": 12582912,
+          "gc_status": {
+            "running": false,
+            "protected": false,
+            "full": false,
+            "runs": 3,
+            "collected": 0,
+            "threshold": 40001,
+            "buffer_size": 65536,
+            "roots": 4819,
+            "application_time": 241.183833268,
+            "collector_time": 0.001030667,
+            "destructor_time": 0,
+            "free_time": 0
+          },
+          "gc_enabled": true
+        },
+        "connected": {
+          "elapsed_s": 10.040010709315538,
+          "cpu_percent_one_core": 0.19920297476817617,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "samples": [
+          {
+            "at": 24088788.799609374,
+            "cpu_s": 0.75,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          },
+          {
+            "at": 24088793.761257667,
+            "cpu_s": 0.75,
+            "rss_bytes": 41852928,
+            "open_fds": 15
+          }
+        ],
+        "active_after": {
+          "at": 24088798.764311668,
+          "cpu_s": 0.75,
+          "rss_bytes": 41852928,
+          "open_fds": 15
+        },
+        "requests": {
+          "samples": 30,
+          "p50": 1.4643967151641846,
+          "p95": 2.137240022420883,
+          "p99": 2.1601319313049316,
+          "max": 2.1601319313049316
+        },
+        "fanout_ms": {
+          "samples": 2,
+          "p50": 0.9745024144649506,
+          "p95": 41.43018648028374,
+          "p99": 41.43018648028374,
+          "max": 41.43018648028374
+        },
+        "notifications": 20,
+        "input_contract_checks": 5,
+        "dispatcher_error_replies": 10,
+        "heartbeat_pings": {
+          "min": 0,
+          "max": 0,
+          "total": 0
+        },
+        "recovery": {
+          "elapsed_s": 2.0022052116692066,
+          "cpu_percent_one_core": 0.0,
+          "rss_before_bytes": 41852928,
+          "rss_after_bytes": 41852928
+        },
+        "after_recovery": {
+          "at": 24088800.76712021,
+          "cpu_s": 0.75,
+          "rss_bytes": 41852928,
+          "open_fds": 5
+        }
+      }
+    ]
+  },
+  "server": {
+    "php": "8.6.0",
+    "php_binary": "/opt/plesk/php/8.6/bin/php",
+    "loop": "React\\EventLoop\\StreamSelectLoop",
+    "memory_limit": "128M",
+    "opcache_cli": "0",
+    "packages": {
+      "cboden/ratchet": "v0.4.4",
+      "ratchet/rfc6455": "v0.3.1",
+      "react/event-loop": "v1.6.0",
+      "react/socket": "v1.17.0",
+      "osumionline/framework": "9.12.1"
+    },
+    "settings": {
+      "host": "localhost",
+      "bind_address": "127.0.0.1",
+      "port": 0,
+      "path": "/benchmark",
+      "debug": true,
+      "handle_signals": true,
+      "allowed_origins": [
+        "https://benchmark.example.test"
+      ],
+      "allow_missing_origin": false,
+      "max_tcp_connections": 18,
+      "max_connections": 18,
+      "max_unauthenticated_connections": 32,
+      "handshake_timeout": 10,
+      "authentication_timeout": 30,
+      "heartbeat_interval": 30,
+      "heartbeat_timeout": 60,
+      "max_message_bytes": 65536,
+      "max_messages_per_second": 0,
+      "max_frames_per_second": 0,
+      "max_frames_per_message": 128,
+      "max_json_depth": 64
+    },
+    "probe_ms": 0,
+    "extension_profile": "combined",
+    "facade_sha256": "aa3e0938ae10a26271de86b9a733e69102a7cb7d9b131feaa58dcfd13147399a",
+    "server_sha256": "b963a351f9b122b4b7a596c2ad8e8ab2a38f0fb3a041b614e2ffcade51b6dec7",
+    "loop_lag_ms": {
+      "samples": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "plugin_errors": 0,
+    "diagnostics_after_stop": {
+      "running": false,
+      "stopping": false,
+      "connections": 0,
+      "associated_connections": 0,
+      "users": 0,
+      "actions": 4,
+      "timers": 0,
+      "tcp_connections": 0,
+      "upgraded_connections": 0,
+      "awaiting_first_validation": 0,
+      "channels": 0,
+      "channel_memberships": 0
+    },
+    "php_peak_allocated_bytes": 12582912
+  }
+}
