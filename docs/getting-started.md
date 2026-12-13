@@ -1,6 +1,6 @@
 # Guía de inicio
 
-Esta guía corresponde a la versión 2.0.0, con PHP CLI >= 8.5 y OFW ^9.12.1. Para instalar desde Packagist, consultar el [README](../README.md). El plugin no arranca un servicio por sí solo: la aplicación debe ejecutar una tarea CLI de OFW en un proceso dedicado, con el core y su configuración inicializados.
+Esta guía describe el arranque compatible con 2.0.0, con PHP CLI >= 8.5 y OFW ^9.12.1. Para instalar desde Packagist, consultar el [README](../README.md). El plugin no arranca un servicio por sí solo: la aplicación debe ejecutar una tarea CLI de OFW en un proceso dedicado, con el core y su configuración inicializados.
 
 ## 1. Configuración de la aplicación
 
@@ -180,3 +180,5 @@ El ejemplo supone que login es la primera y única petición pendiente. En una a
 Para añadir suscripciones, instalar `setChannelAuthorizer()` y registrar una acción protegida que llame a `joinAuthorizedChannel()`, validando además los parámetros y limitando las altas solicitadas por cada cliente. Véase [channels.md](channels.md). Usar `sendToChannel()` y `sendToUser()` desde el proceso CLI para notificaciones privadas. Si el evento nace en otro proceso, utilizar una fuente propia mediante [external-events.md](external-events.md); no llamar al método de envío en PHP-FPM esperando que llegue al servidor CLI.
 
 Para un escenario con sockets reales sin infraestructura adicional, ejecutar `vendor/bin/phpunit --filter testExternalProducerRevocationAndReconnectLifecycle` desde el repositorio del plugin. Véase [integration-example.md](integration-example.md).
+
+En la revisión posterior a 2.0.0, las extensiones son optativas: [correlación y validación estricta](message-format.md), [resultados detallados](delivery-results.md) y [autorización contextual](contextual-authorization.md). Consulta el [ejemplo combinado](extensions-example.md) y la [guía de actualización](migration-from-2.0.0.md).

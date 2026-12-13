@@ -1,5 +1,7 @@
 # Preparación de la publicación
 
+Este documento conserva el procedimiento histórico de publicación de 2.0.0. Para la siguiente publicación, consultar el [plan de extensiones](development-plan-extensions.md) (S08); no reutilizar el tag ni ejecutar el modo publicado del script histórico con una versión distinta sin adaptarlo.
+
 ## Decisión de versión
 
 El mantenedor aprueba **2.0.0** en lugar de la 1.1.0 inicialmente prevista. Los requisitos mínimos y la política de red/seguridad cambian el contrato de instalación y ejecución. Una dependencia `^1.0` no debería incorporar inadvertidamente estas incompatibilidades. Véanse [CHANGELOG](../CHANGELOG.md) y [migración](migration.md). El bloque 7.4 fija `version` en Composer a 2.0.0. El mantenedor creará el tag `v2.0.0` y la release después de verificar la revisión candidata. No se declara publicada hasta comprobar Packagist.

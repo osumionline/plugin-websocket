@@ -1,6 +1,6 @@
 # Configuración del servidor
 
-Todos los ajustes se leen del bloque `plugins.websocket` de la configuración de OFW al iniciar el servidor. Las opciones de política se validan antes de abrir el socket. Configurar de forma explícita los orígenes permitidos: los valores por defecto no admiten ningún cliente navegador.
+Todos los ajustes de transporte se leen del bloque `plugins.websocket` de la configuración de OFW al iniciar el servidor. Las opciones de política de transporte se validan antes de abrir el socket. Configurar de forma explícita los orígenes permitidos: los valores por defecto no admiten ningún cliente navegador.
 
 ## Valores predeterminados
 
@@ -75,3 +75,7 @@ El heartbeat envía una trama ping y espera un pong coincidente antes de program
 ## Entrada y capacidad
 
 Los cuatro límites de entrada pueden desactivarse individualmente con cero; consultar [inbound-limits.md](inbound-limits.md) y [message-format.md](message-format.md). Los límites no acotan la memoria total, salida, suscripciones ni coste de la lógica de negocio. La tasa permite ráfagas (token bucket). Dimensionar con carga real, no extrapolar las cifras sintéticas de [benchmarks.md](benchmarks.md). Las fuentes externas y timers de aplicación son opcionales y se registran mediante la API, no mediante estas opciones. No hay intervalo de consulta de BD impuesto por el plugin.
+
+## Extensiones opcionales (desde la rama posterior a 2.0.0)
+
+No se añaden claves a Config.json. Configurar las políticas de confianza antes de `start()` mediante `setErrorCorrelation(?array $path, int $max_length = 64)`, `setStrictJson(bool $enabled, ?callable $validator = null)` y `setContextualChannelAuthorizer(?callable $authorizer)`. Correlación y validación estricta están desactivadas por defecto; el autorizador tradicional conserva su contrato. Estas políticas persisten entre arranques en el mismo proceso. El modo estricto y la extracción de correlación tienen presupuestos de análisis independientes del transporte: 65536 bytes, 32768 nodos, y la profundidad efectiva configurada. Consultar [formato de mensajes](message-format.md), [autorización contextual](contextual-authorization.md) y [migración](migration-from-2.0.0.md).

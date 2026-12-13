@@ -2,6 +2,8 @@
 
 Esta guía describe la actualización del plugin a la versión 2.0.0. Se compara el código con el [tag v1.0.1](https://github.com/osumionline/plugin-websocket/tree/v1.0.1) (commit `48864613c0f3cd12f7a1da45e50f75825b199b1a`). Aunque se conservan las firmas de los métodos originales, existen cambios incompatibles de plataforma, configuración y comportamiento. No actualizar automáticamente una instalación existente sin revisar estos puntos.
 
+Para actualizar una instalación ya en 2.0.0 a las extensiones posteriores, consultar [migración desde 2.0.0](migration-from-2.0.0.md). Esta guía histórica conserva los pasos de la versión mayor.
+
 ## 1. Requisitos y preparación
 
 | Requisito | 1.0.1 | 2.0.0 |

@@ -1,6 +1,6 @@
 # Referencia de la API
 
-Referencia de la API de la versión 2.0.0. Todas las clases de la API del plugin usan el namespace `Osumi\OsumiFramework\Plugins`. Los métodos de `OWebsocket` y `OWebsocketAction` son estáticos. Las conexiones, usuarios, suscripciones, timers y listeners son locales al proceso PHP CLI. No se comparten con otros procesos, ni siquiera con otro servidor WebSocket del mismo proyecto.
+Referencia de la API de `main`, incluidas las extensiones posteriores a 2.0.0. Todas las clases de la API del plugin usan el namespace `Osumi\OsumiFramework\Plugins`. Los métodos de `OWebsocket` y `OWebsocketAction` son estáticos. Las conexiones, usuarios, suscripciones, timers y listeners son locales al proceso PHP CLI. No se comparten con otros procesos, ni siquiera con otro servidor WebSocket del mismo proyecto.
 
 ## Arranque y acciones
 
@@ -26,7 +26,7 @@ La acción debe ser un componente instanciable sin argumentos que implemente `re
 
 ## Correlación de errores nativos (S02)
 
-`setErrorCorrelation(?array $path, int $max_length = 64): void` habilita opcionalmente la extracción de un identificador de petición desde una ruta exacta de propiedades de objetos JSON (lista de 1 a 8 strings). Null desactiva. Política persistente entre arranques, capturada por despacho; no se retiene ningún ID entre llamadas. Los límites de longitud son 1..128 bytes y se admite únicamente un identificador ASCII acotado. Una política inválida lanza InvalidArgumentException sin sustituir la anterior. Seleccionar solo un campo dedicado no secreto. El error nativo añade `meta.requestId` únicamente si el JSON original permite recuperarlo sin ambigüedad y dentro de presupuesto; el camino satisfactorio y los errores sin ID no cambian. Véanse el formato exacto, límites y reglas de compatibilidad en [message-format.md](message-format.md#correlación-opcional-de-errores-del-dispatcher-s02). Los tipos del analizador siguen siendo internos en este bloque.
+`setErrorCorrelation(?array $path, int $max_length = 64): void` habilita opcionalmente la extracción de un identificador de petición desde una ruta exacta de propiedades de objetos JSON (lista de 1 a 8 strings). Null desactiva. Política persistente entre arranques, capturada por despacho; no se retiene ningún ID entre llamadas. Los límites de longitud son 1..128 bytes y se admite únicamente un identificador ASCII acotado. Una política inválida lanza InvalidArgumentException sin sustituir la anterior. Seleccionar solo un campo dedicado no secreto. El error nativo añade `meta.requestId` únicamente si el JSON original permite recuperarlo sin ambigüedad y dentro de presupuesto; el camino satisfactorio y los errores sin ID no cambian. Véanse el formato exacto, límites y reglas de compatibilidad en [message-format.md](message-format.md#correlación-opcional-de-errores-del-dispatcher-s02). La vista tipada pública se describe en el apartado de JSON original.
 
 ## Identidad y autenticación
 
@@ -152,7 +152,7 @@ El logger recibe códigos estables y mensajes saneados; se ejecuta sin contexto 
 
 Por compatibilidad y por necesidades del transporte, algunas funciones son públicas pero no son una API habitual de aplicación. `addConnection`, `setCurrentConnectionId`, `withConnectionContext`, `isRegisteredConnection`, `removeConnection`, `removeConnectionObject`, `closeConnectionObject`, `timeoutConnectionObject`, `authenticationTimeoutConnectionObject`, `rejectInboundConnection`, `handleMessage`, `createRequest` y `debug` se emplean por el transporte, dispatcher o tests. No registrar manualmente conexiones Ratchet desde un componente ni cambiar el contexto para enviar datos a otros usuarios. En particular, `removeConnection()` retira el registro del contexto actual sin cerrar necesariamente el transporte: usar `revokeConnection()` para expulsar un socket. `createRequest(array $data): ORequest` construye la petición sintética WS; no es una ruta HTTP. Las demás clases de servidor, admisión, buffers, heartbeat, logging y registros son detalles de implementación, no una API de extensión estable. Las extensiones deben utilizar la fachada, hooks, callbacks y timers documentados.
 
-## JSON original y validación estricta opcional (S03, en desarrollo)
+## JSON original y validación estricta opcional (S03)
 
 | Método de `OWebsocket` | Contrato |
 |---|---|

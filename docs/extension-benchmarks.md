@@ -147,3 +147,19 @@ bash scripts/check-ofw10.sh \
 ```
 
 Comprobar el marcador `OFW DEVELOPMENT COMPATIBILITY CHECK PASSED` y resultado de PHPUnit antes de subir el log. La suite habitual ya pasa en OFW 9.12.1 (PHP 8.5/8.6); no cambiar composer.json ni baseline en este bloque. Ejecutar las 14 pruebas Python de comparación y las 11 nuevas de estabilidad (`PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/test-extension-stability.py`) antes de los benchmarks. Los tests del arnés usan dobles e informes sintéticos; no sustituyen los procesos reales.
+
+### Resultados de S06.3
+
+[Informe agregado](../benchmarks/results/extensions/S06.3/stability/summary.json), revisión `64515d507ab50384b4c05f56d94be9fba8e5a89c`. PHP 8.6.0, OFW 9.12.1, dos CPU lógicas, 128M de límite PHP. 48 ciclos, 2400 sesiones acumuladas, 33200 respuestas de acciones, 30800 notificaciones, 2400 respuestas de error dispatcher, 240 verificaciones de contrato y 4000 pings; recuperación de cinco FD por ciclo.
+
+| Perfil | RSS inicial/final (MiB) | Pico PHP (MiB) |
+|---|---:|---:|
+| Reposo | 32.13 / 32.13 | 4 |
+| Soak 100 | 32.13 / 42.83 | 14 |
+| Soak 500 | 32.13 / 57.13 | 30 |
+| Churn natural | 31.99 / 39.91 | 12 |
+| Churn con GC explícito | 31.93 / 38.30 | 10 |
+
+Reposo 0% CPU medido. Soak 500: memoria PHP usada al final de los ciclos conectados 20026640/20071696/20104464 bytes, con GC natural; RSS tras desconexión 54792192/59854848/59908096 bytes. Churn natural: 5078112→7401744 bytes de PHP usado, GC runs constante 3, 4819 raíces al final. El experimento explícito recoge 5130 elementos cíclicos; PHP utilizado después de GC 5079288 bytes en todos los ciclos. Es evidencia de referencias recuperables y memoria reutilizada, no prueba de ausencia de fugas en servicio indefinido. No introducir GC periódico en producción. Los máximos de lag observados (198.84 ms con 100 y 41.60 ms con 500) y las latencias de fanout no son garantías de tiempo real. Los perfiles de estabilidad incluyen JSON ancho y tráfico diferente de 2.0.0, por lo que sus picos no son una comparación pareada.
+
+[OFW 10 experimental](../benchmarks/results/extensions/S06.3/ofw10-compatibility.txt): 322 tests/2015 aserciones, referencia exacta verificada, misma incidencia conocida del baseline. La señal de CPU/throughput público a 500 conexiones documentada en S06.2-R queda abierta para S08. No declarar cumplimiento generalizado del 5 %.

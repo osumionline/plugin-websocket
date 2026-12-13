@@ -2,6 +2,28 @@
 
 Cambios del paquete `osumionline/plugin-websocket`. Las versiones publicadas se identifican mediante tags de Git. La disponibilidad de cada versión estable se verifica mediante su tag y Packagist.
 
+## [Unreleased]
+
+### Added
+
+- Correlación opcional de errores nativos con `meta.requestId`, ruta y longitud acotadas; sin cambio del envelope de éxito.
+- Validación estricta opcional del JSON original, rechazo de duplicados y acceso tipado por `ORequest`; callback opcional para contratos de aplicación.
+- `sendToChannelDetailed()` y `sendToChannelsDetailed()` con agregados inmutables de entrega, denegación, fallos y aborto.
+- Autorización contextual opcional de alta y envío mediante `OWebsocketChannelContext` y `OWebsocketChannelOperation`; contexto acotado y efímero.
+- Pruebas y benchmarks comparativos contra 2.0.0, pruebas prolongadas y comprobación experimental de OFW 10.
+
+### Changed
+
+- Reinstalar un validador invalida deliberadamente los snapshots en curso, incluso cuando se reutiliza el mismo callable.
+- El camino estricto reutiliza el árbol original para validar el envelope sin una decodificación redundante, salvo el recorrido conservador para escapes NUL.
+- Las APIs históricas conservan sus firmas y retornos; las funcionalidades nuevas requieren activación explícita. Con política contextual, el envío histórico sin contexto se deniega.
+
+### Validation and limitations
+
+- 322 tests / 2015 aserciones en PHP 8.5/8.6 con OFW 9.12.1; también contra la revisión de desarrollo de OFW 10 fijada en la [guía de compatibilidad](docs/compatibility.md). No se amplían los requisitos Composer.
+- La [comparación de rendimiento](docs/extension-benchmarks.md) no acredita el objetivo orientativo del 5 % en todas las métricas; las cifras de carga sintética no son una SLA.
+- Sin persistencia, ACK de cliente, reintentos, generador AsyncAPI ni validación automática de DTO. Consultar [migración](docs/migration-from-2.0.0.md).
+
 ## [2.0.0]
 
 Versión mayor aprobada por el mantenedor. La versión prevista originalmente era 1.1.0; los cambios incompatibles deliberados justifican una versión mayor. Consultar la [guía de migración desde 1.0.1](docs/migration.md) antes de actualizar.

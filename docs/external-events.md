@@ -53,3 +53,5 @@ Choose the interval explicitly. During development, 300 seconds (or longer) may 
 ## End-to-end integration
 
 See [integration-example.md](integration-example.md) for a reproducible test with an external producer in a separate process, protected channel and user pushes, session revocation, reconnect and shutdown, and guidance for application-owned state recovery and a durable outbox. The fixture mailbox is not a production IPC adapter.
+
+For the extensions after 2.0.0, use [detailed delivery results](delivery-results.md) to distinguish an empty audience from technical failures or a globally aborted batch, and [contextual authorization](contextual-authorization.md) to authorize the actual event. A successful transport call is still not a browser acknowledgement; partial results must not trigger blind retries. The application owns the recovery policy. See [the combined example](extensions-example.md).
